@@ -1,7 +1,6 @@
 import { api } from '@/core/http/api'
-import type { Faturamento, Pacote, PacotePaciente, PagamentoSessao, Parcela, StatusPagamento } from '../types'
+import type { Faturamento, FormaPagamento, Pacote, PacotePaciente, PagamentoSessao, Parcela, StatusPagamento } from '../types'
 
-// O back ainda não tem o módulo financeiro: o contrato está em core/mock/financeiro.handlers.ts.
 interface RawPagamento {
   id_consulta: number | string
   inicio: string
@@ -10,20 +9,42 @@ interface RawPagamento {
   valor: number
   status_pagamento: StatusPagamento
   pago_em: string | null
+  forma_pagamento: FormaPagamento
+  quantidade_parcelas: number
+  coberta_por_pacote?: boolean
 }
 
 interface RawPacote {
   id_pacote: number | string
+  nome: string
   quantidade_sessoes: number
   valor_total: number
 }
 
-const mapPagamento = (r: RawPagamento): PagamentoSessao => ({
-  id: String(r.id_consulta), inicio: r.inicio, fim: r.fim, local: r.local,
-  valor: Number(r.valor), status: r.status_pagamento, pago_em: r.pago_em
+interface RawParcela {
+  id_parcela?: number | string
+  numero: number
+  vencimento: string
+  valor: number
+  status: StatusPagamento
+  pago_em?: string | null
+  forma_pagamento?: FormaPagamento | null
+}
+
+const mapParcela = (r: RawParcela, atribuicaoId: number | string): Parcela => ({
+  id: String(r.id_parcela ?? `${atribuicaoId}-${r.numero}`), numero: r.numero, vencimento: r.vencimento,
+  valor: Number(r.valor), status: r.status, pago_em: r.pago_em ?? null, forma_pagamento: r.forma_pagamento ?? null
 })
 
-const mapPacote = (r: RawPacote): Pacote => ({ id: String(r.id_pacote), quantidade_sessoes: r.quantidade_sessoes, valor_total: Number(r.valor_total) })
+const mapPagamento = (r: RawPagamento): PagamentoSessao => ({
+  id: String(r.id_consulta), inicio: r.inicio, fim: r.fim, local: r.local,
+  valor: Number(r.valor), status: r.status_pagamento, pago_em: r.pago_em,
+  forma_pagamento: r.forma_pagamento ?? 'OUTRO', quantidade_parcelas: r.quantidade_parcelas ?? 1,
+  coberta_por_pacote: r.coberta_por_pacote ?? false
+})
+
+const mapPacote = (r: RawPacote): Pacote => ({ id: String(r.id_pacote), nome: r.nome, quantidade_sessoes: r.quantidade_sessoes, valor_total: Number(r.valor_total) })
+const apiId = (id: string) => (/^\d+$/.test(id) ? Number(id) : id)
 
 export const financeiroService = {
   /** GET /financeiro/pagamentos?id_paciente */
@@ -33,20 +54,20 @@ export const financeiroService = {
   },
 
   /** PATCH /financeiro/pagamentos/:id_consulta */
-  async registrarPagamento(consultaId: string, status: StatusPagamento): Promise<PagamentoSessao> {
-    const { data } = await api.patch<RawPagamento>(`/financeiro/pagamentos/${consultaId}`, { status_pagamento: status })
+  async registrarPagamento(consultaId: string, input: { status_pagamento: StatusPagamento; forma_pagamento: FormaPagamento; quantidade_parcelas: number; valor_cobrado: number }): Promise<PagamentoSessao> {
+    const { data } = await api.patch<RawPagamento>(`/financeiro/pagamentos/${consultaId}`, input)
     return mapPagamento(data)
   },
 
   /** GET /financeiro/faturamento?mes=AAAA-MM */
   async faturamento(mes: string): Promise<Faturamento> {
-    const { data } = await api.get<{ mes: string; total: number; recebimentos: { id_consulta: number | string; pago_em: string; valor: number; paciente: { nome: string } }[] }>(
+    const { data } = await api.get<{ mes: string; total: number; recebimentos: { id: string; tipo: 'SESSAO' | 'PARCELA_PACOTE'; pago_em: string; valor: number; paciente: { nome: string } }[] }>(
       '/financeiro/faturamento', { params: { mes } }
     )
     return {
       mes: data.mes,
       total: Number(data.total),
-      recebimentos: data.recebimentos.map((r) => ({ id: String(r.id_consulta), pago_em: r.pago_em, valor: Number(r.valor), paciente: r.paciente }))
+      recebimentos: data.recebimentos.map((r) => ({ id: r.id, tipo: r.tipo, pago_em: r.pago_em, valor: Number(r.valor), paciente: r.paciente }))
     }
   },
 
@@ -57,14 +78,41 @@ export const financeiroService = {
   },
 
   /** POST /financeiro/pacotes */
-  async cadastrarPacote(input: { quantidade_sessoes: number; valor_total: number }): Promise<Pacote> {
+  async cadastrarPacote(input: { nome: string; quantidade_sessoes: number; valor_total: number }): Promise<Pacote> {
     const { data } = await api.post<RawPacote>('/financeiro/pacotes', input)
     return mapPacote(data)
   },
 
+  async atribuirPacote(input: { id_paciente: string; id_pacote: string; quantidade_parcelas: number; primeiro_vencimento: string; atendimentos: { inicio: string; local: string }[] }): Promise<PacotePaciente> {
+    const { data } = await api.post<RawPacote & { id_pacote_paciente: number | string; sessoes_utilizadas?: number; parcelas: RawParcela[] }>('/financeiro/pacotes/atribuir', {
+      id_paciente: apiId(input.id_paciente), id_pacote: apiId(input.id_pacote),
+      quantidade_parcelas: input.quantidade_parcelas, primeiro_vencimento: input.primeiro_vencimento,
+      atendimentos: input.atendimentos
+    })
+    return { ...mapPacote(data), id: String(data.id_pacote_paciente), sessoes_utilizadas: data.sessoes_utilizadas ?? 0, parcelas: data.parcelas.map((parcela) => mapParcela(parcela, data.id_pacote_paciente)) }
+  },
+
+  /** DELETE /financeiro/pacotes/:id */
+  async excluirPacote(id: string): Promise<void> {
+    await api.delete(`/financeiro/pacotes/${id}`)
+  },
+
+  async desatribuirPacote(id: string): Promise<void> {
+    await api.delete(`/financeiro/pacotes/atribuicao/${id}`)
+  },
+
+  async alterarValorPacote(id: string, valorTotal: number): Promise<PacotePaciente> {
+    const { data } = await api.patch<RawPacote & { id_pacote_paciente: number | string; sessoes_utilizadas: number; parcelas: RawParcela[] }>(`/financeiro/pacotes/atribuicao/${id}/valor`, { valor_total: valorTotal })
+    return { ...mapPacote(data), id: String(data.id_pacote_paciente), sessoes_utilizadas: data.sessoes_utilizadas, parcelas: data.parcelas.map((parcela) => mapParcela(parcela, data.id_pacote_paciente)) }
+  },
+
+  async registrarParcela(id: string, input: { status_pagamento: StatusPagamento; forma_pagamento?: FormaPagamento }): Promise<void> {
+    await api.patch(`/financeiro/parcelas/${id}`, input)
+  },
+
   /** GET /financeiro/pacotes/paciente/:id */
   async pacotesDoPaciente(pacienteId: string): Promise<PacotePaciente[]> {
-    const { data } = await api.get<(RawPacote & { id_pacote_paciente: number | string; parcelas: Parcela[] })[]>(`/financeiro/pacotes/paciente/${pacienteId}`)
-    return data.map((r) => ({ ...mapPacote(r), id: String(r.id_pacote_paciente), parcelas: r.parcelas }))
+    const { data } = await api.get<(RawPacote & { id_pacote_paciente: number | string; sessoes_utilizadas?: number; parcelas: RawParcela[] })[]>(`/financeiro/pacotes/paciente/${pacienteId}`)
+    return data.map((r) => ({ ...mapPacote(r), id: String(r.id_pacote_paciente), sessoes_utilizadas: r.sessoes_utilizadas ?? 0, parcelas: r.parcelas.map((parcela) => mapParcela(parcela, r.id_pacote_paciente)) }))
   }
 }

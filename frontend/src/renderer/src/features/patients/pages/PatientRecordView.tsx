@@ -1,5 +1,5 @@
 import { Lock } from 'lucide-react'
-import { useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { Notice } from '@/shared/components/ui/Notice'
 import { isoToBr } from '@/shared/lib/date'
 import { maskCep, maskCpf, maskPhone, moneyFromNumber } from '@/shared/lib/masks'
@@ -27,6 +27,7 @@ export function PatientRecordView() {
       )}
 
       <SectionCard title="Dados pessoais">
+        <div className="mb-4 flex justify-end"><Link to={`/pacientes/${patient.id}/financeiro`} className="text-body font-semibold text-brand-700 hover:underline">Ver financeiro e histórico de pagamentos →</Link></div>
         <div className="grid gap-x-6 gap-y-4 sm:grid-cols-3">
           <ReadField label="Nome completo" value={patient.nome} />
           <ReadField label="Data de nascimento" value={isoToBr(patient.data_nascimento)} />

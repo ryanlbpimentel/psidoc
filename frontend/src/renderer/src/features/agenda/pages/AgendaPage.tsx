@@ -8,6 +8,7 @@ import { useNow } from '@/shared/hooks/useNow'
 import { ConsultaRow } from '../components/ConsultaRow'
 import { NewConsultaDialog } from '../components/NewConsultaDialog'
 import { ReminderDialog } from '../components/ReminderDialog'
+import { ManageConsultaDialog } from '../components/ManageConsultaDialog'
 import { addDays, dayKey, endOfDayIso, fmtDateBr, fmtDayHeader, fmtPeriod, fmtRange, fmtYmdBr, groupByDay, startOfDayIso, toYmd, todayYmd } from '../lib/time'
 import { consultaService } from '../services/consulta.service'
 import type { Consulta } from '../types'
@@ -31,6 +32,7 @@ export function AgendaPage() {
   const [creating, setCreating] = useState(false)
   const [reminderFor, setReminderFor] = useState<Consulta | null>(null)
   const [created, setCreated] = useState<Consulta | null>(null)
+  const [managing, setManaging] = useState<{ consulta: Consulta; action: 'edit' | 'delete' } | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -150,7 +152,7 @@ export function AgendaPage() {
                   </div>
                   <ul className="space-y-3">
                     {group.items.map((c) => (
-                      <ConsultaRow key={c.id} consulta={c} now={now} highlighted={created?.id === c.id} onReminder={setReminderFor} />
+                      <ConsultaRow key={c.id} consulta={c} now={now} highlighted={created?.id === c.id} onReminder={setReminderFor} onEdit={(consulta) => setManaging({ consulta, action: 'edit' })} onDelete={(consulta) => setManaging({ consulta, action: 'delete' })} />
                     ))}
                   </ul>
                 </section>
@@ -162,6 +164,7 @@ export function AgendaPage() {
 
       <NewConsultaDialog open={creating} defaultDate={applied.from > today ? applied.from : today} onClose={() => setCreating(false)} onCreated={handleCreated} />
       <ReminderDialog consulta={reminderFor} onClose={() => setReminderFor(null)} />
+      <ManageConsultaDialog consulta={managing?.consulta ?? null} action={managing?.action ?? 'edit'} onClose={() => setManaging(null)} onChanged={() => { setCreated(null); setReloadKey((key) => key + 1) }} />
     </div>
   )
 }

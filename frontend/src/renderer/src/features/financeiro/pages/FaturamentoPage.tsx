@@ -93,6 +93,7 @@ export function FaturamentoPage() {
                   <tr>
                     <th className="px-5 py-3 font-medium">Data de recebimento</th>
                     <th className="px-5 py-3 font-medium">Paciente</th>
+                    <th className="px-5 py-3 font-medium">Origem</th>
                     <th className="px-5 py-3 text-right font-medium">Valor recebido</th>
                   </tr>
                 </thead>
@@ -101,6 +102,7 @@ export function FaturamentoPage() {
                     <tr key={r.id} className="text-body text-ink">
                       <td className="px-5 py-3">{fmtDateBr(r.pago_em)}</td>
                       <td className="px-5 py-3">{r.paciente.nome}</td>
+                      <td className="px-5 py-3">{r.tipo === 'PARCELA_PACOTE' ? 'Parcela de pacote' : 'Sessão'}</td>
                       <td className="px-5 py-3 text-right font-semibold">{formatBRL(r.valor)}</td>
                     </tr>
                   ))}

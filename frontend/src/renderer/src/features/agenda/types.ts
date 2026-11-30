@@ -4,6 +4,8 @@ export interface Consulta {
   inicio: string // ISO
   fim: string // ISO
   local: string
+  valor_cobrado?: number
+  id_pacote_paciente?: string | null
   paciente: { nome: string }
 }
 

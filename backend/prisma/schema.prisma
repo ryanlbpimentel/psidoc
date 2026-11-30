@@ -92,6 +92,77 @@ enum Especialidade {
     OUTRA
 }
 
+enum StatusPagamento {
+    PAGA
+    PENDENTE
+}
+
+enum FormaPagamento {
+    DINHEIRO
+    PIX
+    CARTAO_CREDITO
+    CARTAO_DEBITO
+    TRANSFERENCIA
+    BOLETO
+    OUTRO
+}
+
+model Pagamento {
+    id_pagamento       Int             @id @default(autoincrement())
+    id_consulta        Int             @unique
+    forma_pagamento    FormaPagamento  @default(OUTRO)
+    status_pagamento   StatusPagamento @default(PENDENTE)
+    quantidade_parcelas Int            @default(1)
+    data_pagamento     DateTime?       @db.Timestamp(6)
+
+    consulta Consulta @relation(fields: [id_consulta], references: [id_consulta], onDelete: Cascade)
+
+    @@map("pagamento")
+}
+
+model Pacote {
+    id_pacote          Int      @id @default(autoincrement())
+    nome               String   @db.VarChar(100)
+    quantidade_sessoes Int
+    valor_total        Decimal  @db.Decimal(10, 2)
+
+    atribuicoes PacotePaciente[]
+
+    @@map("pacote")
+}
+
+model PacotePaciente {
+    id_pacote_paciente Int      @id @default(autoincrement())
+    id_paciente        Int
+    id_pacote          Int
+    valor_total        Decimal  @db.Decimal(10, 2)
+    criado_em          DateTime @default(now()) @db.Timestamp(6)
+
+    paciente Paciente  @relation(fields: [id_paciente], references: [id_paciente], onDelete: Cascade)
+    pacote   Pacote    @relation(fields: [id_pacote], references: [id_pacote], onDelete: Restrict)
+    parcelas Parcela[]
+    consultas Consulta[]
+
+    @@index([id_paciente])
+    @@map("pacote_paciente")
+}
+
+model Parcela {
+    id_parcela          Int             @id @default(autoincrement())
+    id_pacote_paciente  Int
+    numero              Int
+    vencimento          DateTime        @db.Date
+    valor               Decimal         @db.Decimal(10, 2)
+    status              StatusPagamento @default(PENDENTE)
+    forma_pagamento     FormaPagamento?
+    pago_em             DateTime?       @db.Timestamp(6)
+
+    pacote_paciente PacotePaciente @relation(fields: [id_pacote_paciente], references: [id_pacote_paciente], onDelete: Cascade)
+
+    @@unique([id_pacote_paciente, numero])
+    @@map("parcela")
+}
+
 model Endereco {
     id_endereco Int     @id @default(autoincrement())
     logradouro  String  @db.VarChar(255)
@@ -125,6 +196,7 @@ model Paciente {
     endereco     Endereco?                    @relation(fields: [id_endereco], references: [id_endereco])
     responsaveis VinculoPacienteResponsavel[]
     consultas    Consulta[]
+    pacotes       PacotePaciente[]
 
     @@map("paciente")
 }
@@ -170,10 +242,15 @@ model Consulta {
     inicio       DateTime @db.Timestamp(6)
     fim          DateTime @db.Timestamp(6)
     local        String   @db.VarChar(255)
+    valor_cobrado Decimal @default(200) @db.Decimal(10, 2)
+    id_pacote_paciente Int?
 
     psicologo Psicologo @relation(fields: [id_psicologo], references: [id_usuario], onDelete: Cascade)
     paciente  Paciente  @relation(fields: [id_paciente], references: [id_paciente], onDelete: Cascade)
+    pagamento Pagamento?
+    pacote_paciente PacotePaciente? @relation(fields: [id_pacote_paciente], references: [id_pacote_paciente], onDelete: SetNull)
 
     @@index([id_psicologo, inicio])
+    @@index([id_pacote_paciente])
     @@map("consulta")
 }

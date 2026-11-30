@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, CalendarDays, Check, Clock, CloudOff, Plus, RefreshCw, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Check, Clock, CloudOff, Plus, RefreshCw, TriangleAlert, CircleStop } from 'lucide-react'
 import { normalizeError } from '@/core/http/errors'
 import { DURACAO_PADRAO_MIN, durationMin, EXTENSAO_MIN, fmtTime, fmtWeekdayDate, isAlert, isExtended, remainingMs } from '@/features/agenda/lib/time'
 import type { Sessao } from '@/features/agenda/types'
@@ -11,6 +11,7 @@ import { useNow } from '@/shared/hooks/useNow'
 import { cn } from '@/shared/lib/cn'
 import { CountdownRing } from '../components/CountdownRing'
 import { ExtendDialog } from '../components/ExtendDialog'
+import { FinishDialog } from '../components/FinishDialog'
 import { useSessions } from '../SessionProvider'
 
 interface ExtendError {
@@ -18,11 +19,12 @@ interface ExtendError {
 }
 
 export function SessionPage() {
-  const { sessions, loaded, failed, lastEnded, refresh, extend, dismissEnded } = useSessions()
+  const { sessions, loaded, failed, lastEnded, refresh, extend, finish, dismissEnded } = useSessions()
   const now = useNow(1_000)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [extendError, setExtendError] = useState<ExtendError | null>(null)
+  const [finishing, setFinishing] = useState(false)
 
   // Ao sair da tela, esquece o aviso de "sessão encerrada".
   useEffect(() => () => dismissEnded(), [dismissEnded])
@@ -44,6 +46,12 @@ export function SessionPage() {
     } finally {
       setConfirming(false)
     }
+  }
+
+  const handleFinish = async () => {
+    if (!session) return
+    await finish(session.id)
+    setFinishing(false)
   }
 
   let body
@@ -77,6 +85,7 @@ export function SessionPage() {
         extendError={extendError}
         onSelect={(id) => { setSelectedId(id); setExtendError(null) }}
         onExtend={() => setConfirming(true)}
+        onFinish={() => setFinishing(true)}
       />
     )
   }
@@ -92,6 +101,7 @@ export function SessionPage() {
       </div>
       <div className="mt-6">{body}</div>
       <ExtendDialog session={confirming ? session : null} onCancel={() => setConfirming(false)} onConfirm={handleConfirm} />
+      <FinishDialog session={finishing ? session : null} onClose={() => setFinishing(false)} onConfirm={handleFinish} />
     </div>
   )
 }
@@ -111,9 +121,10 @@ interface ActiveSessionProps {
   extendError: ExtendError | null
   onSelect: (id: string) => void
   onExtend: () => void
+  onFinish: () => void
 }
 
-function ActiveSession({ session, all, now, extendError, onSelect, onExtend }: ActiveSessionProps) {
+function ActiveSession({ session, all, now, extendError, onSelect, onExtend, onFinish }: ActiveSessionProps) {
   const remaining = remainingMs(session, now)
   const alert = isAlert(session, now)
   const extended = isExtended(session)
@@ -206,6 +217,9 @@ function ActiveSession({ session, all, now, extendError, onSelect, onExtend }: A
                 <Plus className="size-4" aria-hidden /> {extendError ? `Tentar estender +${EXTENSAO_MIN} min` : `Estender +${EXTENSAO_MIN} min`}
               </Button>
             )}
+            <Button variant="danger" onClick={onFinish} disabled={remaining <= 0} className="mt-2 w-full">
+              <CircleStop className="size-4" aria-hidden /> Finalizar sessão
+            </Button>
             <p className="mt-2.5 text-caption text-muted">{extended ? 'Não é possível estender novamente esta sessão.' : 'O acréscimo altera o término previsto da consulta.'}</p>
           </div>
         </section>

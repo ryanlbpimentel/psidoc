@@ -14,6 +14,7 @@ import { ParcelasPage } from '@/features/financeiro/pages/ParcelasPage'
 import { ManagerPsychologistsPage } from '@/features/manager/pages/ManagerPsychologistsPage'
 import { ArchivedPatientsPage } from '@/features/patients/pages/ArchivedPatientsPage'
 import { PatientNotesPage } from '@/features/patients/pages/PatientNotesPage'
+import { PatientFinancePage } from '@/features/patients/pages/PatientFinancePage'
 import { PatientRecordEdit } from '@/features/patients/pages/PatientRecordEdit'
 import { PatientRecordView } from '@/features/patients/pages/PatientRecordView'
 import { PatientShell } from '@/features/patients/pages/PatientShell'
@@ -52,6 +53,7 @@ export function AppRoutes() {
             <Route index element={<PatientRecordView />} />
             <Route path="editar" element={<PatientRecordEdit />} />
             <Route path="anotacoes" element={<PatientNotesPage />} />
+            <Route path="financeiro" element={<PatientFinancePage />} />
             <Route path=":aba" element={<PatientSoonPage />} />
           </Route>
 

@@ -18,7 +18,7 @@ interface CadastrarPacoteDialogProps {
   onCreated: (pacote: Pacote) => void
 }
 
-const EMPTY: PacoteValues = { quantidade: '', valor: '' }
+const EMPTY: PacoteValues = { nome: '', quantidade: '', valor: '' }
 
 export function CadastrarPacoteDialog({ open, onClose, onCreated }: CadastrarPacoteDialogProps) {
   const {
@@ -32,7 +32,7 @@ export function CadastrarPacoteDialog({ open, onClose, onCreated }: CadastrarPac
 
   const onSubmit = handleSubmit(async (values) => {
     try {
-      const created = await financeiroService.cadastrarPacote({ quantidade_sessoes: Number(values.quantidade), valor_total: parseMoney(values.valor) })
+      const created = await financeiroService.cadastrarPacote({ nome: values.nome, quantidade_sessoes: Number(values.quantidade), valor_total: parseMoney(values.valor) })
       onCreated(created)
       onClose()
     } catch (error) {
@@ -53,9 +53,10 @@ export function CadastrarPacoteDialog({ open, onClose, onCreated }: CadastrarPac
           <X className="size-4" />
         </button>
       </div>
-      <p className="mt-4 text-body text-muted">Informe a quantidade de sessões e o valor total do pacote.</p>
+      <p className="mt-4 text-body text-muted">Informe o nome, a quantidade de sessões e o valor total do pacote.</p>
 
       <form onSubmit={onSubmit} noValidate className="mt-5 space-y-4">
+        <TextField label="Nome do pacote *" placeholder="Ex.: Acompanhamento mensal" maxLength={100} error={errors.nome?.message} {...register('nome')} />
         <div>
           <TextField label="Quantidade de sessões *" inputMode="numeric" placeholder="Ex.: 4" error={errors.quantidade?.message} {...register('quantidade')} />
           {!errors.quantidade && <p className="mt-1.5 text-caption text-muted">Informe um número inteiro maior que zero.</p>}
@@ -76,7 +77,7 @@ export function CadastrarPacoteDialog({ open, onClose, onCreated }: CadastrarPac
             />
           )}
         />
-        <p className="text-caption text-muted">* Campos obrigatórios. Preencha ambos para cadastrar.</p>
+        <p className="text-caption text-muted">* Campos obrigatórios.</p>
 
         {errors.root && (
           <Notice tone="error">
