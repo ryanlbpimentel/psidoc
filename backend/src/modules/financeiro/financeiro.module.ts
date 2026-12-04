@@ -5,10 +5,13 @@ import { RoleGuard } from '@common/role/role.guard'
 import { UserModule } from '@modules/usuario/usuario.module'
 import { FinanceiroController } from './financeiro.controller'
 import { FinanceiroService } from './financeiro.service'
+import { PagamentoService } from './pagamentos/pagamento.service'
+import { FaturamentoService } from './faturamento/faturamento.service'
+import { PacoteService } from './pacotes/pacote.service'
 
 @Module({
     imports: [PrismaModule, UserModule],
     controllers: [FinanceiroController],
-    providers: [FinanceiroService, JwtAuthGuard, RoleGuard],
+    providers: [FinanceiroService, PagamentoService, FaturamentoService, PacoteService, JwtAuthGuard, RoleGuard],
 })
 export class FinanceiroModule {}
