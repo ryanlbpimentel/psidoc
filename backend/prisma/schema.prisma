@@ -272,6 +272,13 @@ enum StatusSessao {
     FINALIZADA
 }
 
+enum StatusLembrete {
+    PENDENTE
+    ENVIANDO
+    ENVIADO
+    FALHOU
+}
+
 model Consulta {
     id_consulta  Int      @id @default(autoincrement())
     id_psicologo Int
@@ -287,6 +294,9 @@ model Consulta {
     finalizada_em DateTime? @db.Timestamp(6)
     pausa_acumulada_ms Float @default(0)
     extensao_minutos Int @default(0)
+    status_lembrete StatusLembrete @default(PENDENTE)
+    lembrete_tentado_em DateTime? @db.Timestamp(6)
+    lembrete_enviado_em DateTime? @db.Timestamp(6)
 
     psicologo Psicologo @relation(fields: [id_psicologo], references: [id_usuario], onDelete: Cascade)
     paciente  Paciente  @relation(fields: [id_paciente], references: [id_paciente], onDelete: Cascade)
@@ -295,5 +305,6 @@ model Consulta {
 
     @@index([id_psicologo, inicio])
     @@index([id_pacote_paciente])
+    @@index([status_sessao, status_lembrete, inicio])
     @@map("consulta")
 }

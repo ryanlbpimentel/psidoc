@@ -10,6 +10,9 @@ export interface Consulta {
   inicio_agendado: string
   fim_agendado: string
   status_sessao: 'AGENDADA' | 'EM_ANDAMENTO' | 'PAUSADA' | 'FINALIZADA'
+  status_lembrete: 'PENDENTE' | 'ENVIANDO' | 'ENVIADO' | 'FALHOU'
+  lembrete_tentado_em: string | null
+  lembrete_enviado_em: string | null
   iniciada_em: string | null
   pausada_em: string | null
   finalizada_em: string | null

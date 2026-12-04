@@ -16,6 +16,9 @@ interface RawConsulta {
   inicio_previsto?: string
   fim_previsto?: string
   status_sessao?: Consulta['status_sessao']
+  status_lembrete?: Consulta['status_lembrete']
+  lembrete_tentado_em?: string | null
+  lembrete_enviado_em?: string | null
   iniciada_em?: string | null
   pausada_em?: string | null
   finalizada_em?: string | null
@@ -32,6 +35,9 @@ const map = (r: RawConsulta): Consulta => ({
   inicio_agendado: r.inicio,
   fim_agendado: r.fim,
   status_sessao: r.status_sessao ?? 'AGENDADA',
+  status_lembrete: r.status_lembrete ?? 'PENDENTE',
+  lembrete_tentado_em: r.lembrete_tentado_em ?? null,
+  lembrete_enviado_em: r.lembrete_enviado_em ?? null,
   iniciada_em: r.iniciada_em ?? null,
   pausada_em: r.pausada_em ?? null,
   finalizada_em: r.finalizada_em ?? null,
@@ -62,7 +68,7 @@ export const consultaService = {
       valor_cobrado: input.valor,
       inicio: input.inicio,
       local: input.local
-    })
+    }, { timeout: 30_000 })
     return map(data)
   },
 
@@ -94,7 +100,7 @@ export const consultaService = {
   },
 
   async reschedule(id: string, inicio: string, valor_cobrado?: number): Promise<Consulta> {
-    const { data } = await api.patch<RawConsulta>(`/consulta/${id}/remarcar`, { inicio, valor_cobrado })
+    const { data } = await api.patch<RawConsulta>(`/consulta/${id}/remarcar`, { inicio, valor_cobrado }, { timeout: 30_000 })
     return map(data)
   },
 
@@ -115,6 +121,6 @@ export const consultaService = {
 
   /** POST /consulta/:id/lembrete — o texto é montado pelo back. */
   async sendReminder(id: string, canal: ReminderChannel): Promise<void> {
-    await api.post(`/consulta/${id}/lembrete`, { canal })
+    await api.post(`/consulta/${id}/lembrete`, { canal }, { timeout: 30_000 })
   }
 }

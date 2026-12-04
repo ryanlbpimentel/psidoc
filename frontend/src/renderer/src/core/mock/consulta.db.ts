@@ -18,6 +18,9 @@ export interface DbConsulta {
   finalizada_em?: string | null
   pausa_acumulada_ms?: number
   extensao_minutos?: number
+  status_lembrete?: 'PENDENTE' | 'ENVIANDO' | 'ENVIADO' | 'FALHOU'
+  lembrete_tentado_em?: string | null
+  lembrete_enviado_em?: string | null
 }
 
 export type StoredConsulta = DbConsulta & Required<Pick<DbConsulta, 'status_sessao' | 'iniciada_em' | 'pausada_em' | 'finalizada_em' | 'pausa_acumulada_ms' | 'extensao_minutos'>>
@@ -32,6 +35,9 @@ export function sessionState(c: DbConsulta): StoredConsulta {
     finalizada_em: c.finalizada_em ?? (historical ? c.fim : null),
     pausa_acumulada_ms: c.pausa_acumulada_ms ?? 0,
     extensao_minutos: c.extensao_minutos ?? 0,
+    status_lembrete: c.status_lembrete ?? 'PENDENTE',
+    lembrete_tentado_em: c.lembrete_tentado_em ?? null,
+    lembrete_enviado_em: c.lembrete_enviado_em ?? null,
   }
 }
 

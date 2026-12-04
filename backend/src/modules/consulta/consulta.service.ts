@@ -1,12 +1,11 @@
 import {
-    BadGatewayException,
     BadRequestException,
     ConflictException,
     Injectable,
     NotFoundException,
 } from '@nestjs/common'
 import { PrismaService } from '@common/prisma/prisma.service'
-import { MensagemService } from '@common/mensagem/mensagem.service'
+import { LembreteService } from './lembrete.service'
 import { AgendarConsultaDto } from './dto/agendar-consulta.dto'
 import { ConsultarAgendaDto } from './dto/consultar-agenda.dto'
 import { EnviarLembreteDto } from './dto/enviar-lembrete.dto'
@@ -18,13 +17,12 @@ import { PagamentoService } from '../financeiro/pagamentos/pagamento.service'
 
 const DURACAO_SESSAO_MS = 60 * 60 * 1000
 const EXTENSAO_SESSAO_MS = 10 * 60 * 1000
-const FUSO_HORARIO = 'America/Sao_Paulo'
 
 @Injectable()
 export class ConsultaService {
     constructor(
         private readonly prisma: PrismaService,
-        private readonly mensagem: MensagemService,
+        private readonly lembretes: LembreteService,
         private readonly pagamentoService: PagamentoService,
     ) { }
 
@@ -66,7 +64,7 @@ export class ConsultaService {
             throw new ConflictException('Já existe uma consulta agendada neste horário.')
         }
 
-        return this.prisma.consulta.create({
+        const consulta = await this.prisma.consulta.create({
             data: {
                 id_psicologo: idPsicologo,
                 id_paciente: dto.id_paciente,
@@ -77,6 +75,8 @@ export class ConsultaService {
                 valor_cobrado: dto.valor_cobrado ?? 200,
             },
         })
+        const lembrete = await this.lembretes.enviarAutomatico(idPsicologo, consulta.id_consulta)
+        return { ...consulta, ...(lembrete ? { status_lembrete: lembrete.status_lembrete, lembrete_tentado_em: lembrete.lembrete_tentado_em, lembrete_enviado_em: lembrete.lembrete_enviado_em } : {}) }
     }
 
     async excluirConsulta(idPsicologo: number, idConsulta: number) {
@@ -91,7 +91,7 @@ export class ConsultaService {
     }
 
     async remarcarConsulta(idPsicologo: number, idConsulta: number, dto: AlterarConsultaDto) {
-        return this.prisma.$transaction(async (tx) => {
+        const consulta = await this.prisma.$transaction(async (tx) => {
             await tx.$queryRaw`SELECT id_usuario FROM psicologo WHERE id_usuario = ${idPsicologo} FOR UPDATE`
             const consulta = await tx.consulta.findFirst({ where: { id_consulta: idConsulta, id_psicologo: idPsicologo } })
             if (!consulta) throw new NotFoundException('Consulta não encontrada.')
@@ -105,6 +105,8 @@ export class ConsultaService {
             if (conflito) throw new ConflictException('Já existe uma consulta agendada neste horário.')
             return tx.consulta.update({ where: { id_consulta: idConsulta }, data: { inicio, fim, valor_cobrado: dto.valor_cobrado ?? consulta.valor_cobrado }, include: { paciente: { select: { nome: true } } } })
         })
+        const lembrete = await this.lembretes.enviarAutomatico(idPsicologo, consulta.id_consulta)
+        return { ...consulta, ...(lembrete ? { status_lembrete: lembrete.status_lembrete, lembrete_tentado_em: lembrete.lembrete_tentado_em, lembrete_enviado_em: lembrete.lembrete_enviado_em } : {}) }
     }
 
     private validarForaDeAndamento(consulta: { status_sessao: string }) {
@@ -140,43 +142,8 @@ export class ConsultaService {
         return projetarAgenda(consultas, Date.now()).filter((c) => c.inicio_previsto.getTime() >= de && c.inicio_previsto.getTime() <= ate)
     }
 
-    async enviarLembrete(idPsicologo: number, idConsulta: number, dto: EnviarLembreteDto) {
-        const consulta = await this.prisma.consulta.findFirst({
-            where: {
-                id_consulta: idConsulta,
-                id_psicologo: idPsicologo,
-            },
-            include: {
-                paciente: { select: { nome: true, telefone: true } },
-                psicologo: { select: { usuario: { select: { nome: true } } } },
-            },
-        })
-
-        if (!consulta) {
-            throw new NotFoundException('Consulta não encontrada.')
-        }
-
-        if (!consulta.paciente.telefone) {
-            throw new BadRequestException('O paciente não possui telefone cadastrado.')
-        }
-
-        const data = consulta.inicio.toLocaleDateString('pt-BR', { timeZone: FUSO_HORARIO })
-        const hora = consulta.inicio.toLocaleTimeString('pt-BR', {
-            timeZone: FUSO_HORARIO,
-            hour: '2-digit',
-            minute: '2-digit',
-        })
-        const mensagem =
-            `Olá, ${consulta.paciente.nome}! Lembrete da sua consulta com ${consulta.psicologo.usuario.nome} ` +
-            `no dia ${data} às ${hora}. Local: ${consulta.local}.`
-
-        const enviado = await this.mensagem.enviar(dto.canal, consulta.paciente.telefone, mensagem)
-
-        if (!enviado) {
-            throw new BadGatewayException('Não foi possível enviar o lembrete.')
-        }
-
-        return { sucesso: true, id_consulta: consulta.id_consulta, canal: dto.canal }
+    enviarLembrete(idPsicologo: number, idConsulta: number, dto: EnviarLembreteDto) {
+        return this.lembretes.enviarManual(idPsicologo, idConsulta, dto.canal)
     }
 
     async consultarEmAndamento(idPsicologo: number) {

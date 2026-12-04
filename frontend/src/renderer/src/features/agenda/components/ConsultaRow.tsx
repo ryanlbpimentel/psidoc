@@ -15,10 +15,15 @@ interface ConsultaRowProps {
   onStart: (consulta: Consulta) => void
   startDisabled: boolean
   starting: boolean
+  now: number
 }
 
-export function ConsultaRow({ consulta, highlighted, onReminder, onEdit, onDelete, onChangeLocation, onStart, startDisabled, starting }: ConsultaRowProps) {
+export function ConsultaRow({ consulta, highlighted, onReminder, onEdit, onDelete, onChangeLocation, onStart, startDisabled, starting, now }: ConsultaRowProps) {
   const ongoing = isOngoing(consulta)
+  const reminderStatus = consulta.status_lembrete ?? 'PENDENTE'
+  const interrupted = reminderStatus === 'ENVIANDO' && consulta.lembrete_tentado_em !== null && now - new Date(consulta.lembrete_tentado_em).getTime() >= 120_000
+  const reminderProblem = reminderStatus === 'FALHOU' || interrupted
+  const reminderLabel = reminderProblem ? (interrupted ? 'Lembrete sem confirmação' : 'Lembrete não enviado · falha') : reminderStatus === 'ENVIADO' ? 'Lembrete enviado' : reminderStatus === 'ENVIANDO' ? 'Enviando lembrete…' : 'Lembrete não enviado'
   return (
     <li
       className={cn(
@@ -39,9 +44,12 @@ export function ConsultaRow({ consulta, highlighted, onReminder, onEdit, onDelet
       {ongoing && <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-caption font-medium text-emerald-700">{consulta.status_sessao === 'PAUSADA' ? 'Pausada' : 'Em andamento'}</span>}
       {consulta.status_sessao === 'FINALIZADA' && <span className="text-caption text-muted">Finalizada</span>}
       {consulta.status_sessao === 'AGENDADA' && <Button size="sm" disabled={startDisabled} loading={starting} onClick={() => onStart(consulta)} title={startDisabled ? 'Finalize a sessão aberta para iniciar outra.' : undefined}><Play className="size-4" aria-hidden /> Iniciar</Button>}
-      <Button variant="outline" size="sm" onClick={() => onReminder(consulta)} className="shrink-0">
-        <MessageCircle className="size-4" aria-hidden /> Enviar lembrete
-      </Button>
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <span className={cn('text-caption', reminderProblem ? 'text-danger' : reminderStatus === 'ENVIADO' ? 'text-emerald-700' : 'text-muted')} title={reminderStatus === 'PENDENTE' ? 'Envio automático por WhatsApp uma hora antes do horário agendado.' : reminderStatus === 'ENVIADO' ? 'Envio aceito pelo provedor; não confirma entrega ou leitura.' : undefined}>
+          {reminderLabel}
+        </span>
+        {reminderProblem && <Button variant="outline" size="sm" onClick={() => onReminder(consulta)}><MessageCircle className="size-4" aria-hidden /> Reenviar ou copiar</Button>}
+      </div>
       {(consulta.status_sessao === 'AGENDADA' || consulta.status_sessao === 'FINALIZADA') && <Button variant="ghost" size="sm" onClick={() => onChangeLocation(consulta)} aria-label={`Alterar local da sessão de ${consulta.paciente.nome}`} title="Alterar local"><MapPin className="size-4" aria-hidden /></Button>}
       {consulta.status_sessao === 'AGENDADA' && <>
         <Button variant="ghost" size="sm" onClick={() => onEdit(consulta)} aria-label={`Alterar data da sessão de ${consulta.paciente.nome}`}><Pencil className="size-4" aria-hidden /></Button>

@@ -18,6 +18,17 @@ const patientOf = (c: DbConsulta) => readPatients().find((p) => p.id === c.id_pa
 const withPatient = <T extends DbConsulta>(c: T): T & { paciente: { nome: string } } => ({ ...c, paciente: { nome: patientOf(c)?.nome ?? '—' } })
 const plain = (c: DbConsulta): StoredConsulta & { paciente: { nome: string } } => ({ ...sessionState(c), paciente: { nome: patientOf(c)?.nome ?? '—' } })
 
+function automaticReminder(c: DbConsulta): boolean {
+  const remaining = ms(c.inicio) - Date.now()
+  if (sessionState(c).status_sessao !== 'AGENDADA' || (c.status_lembrete ?? 'PENDENTE') !== 'PENDENTE' || c.lembrete_tentado_em || remaining <= 0 || remaining > 60 * 60_000) return false
+  c.lembrete_tentado_em = new Date().toISOString()
+  const phone = patientOf(c)?.telefone
+  const sent = Boolean(phone && !phone.endsWith('1111'))
+  c.status_lembrete = sent ? 'ENVIADO' : 'FALHOU'
+  if (sent) c.lembrete_enviado_em = new Date().toISOString()
+  return true
+}
+
 interface ProjectedConsulta extends StoredConsulta {
   paciente: { nome: string }
   inicio_previsto: string
@@ -85,15 +96,20 @@ function schedule(req: MockRequest): MockResult {
     fim: new Date(end).toISOString(), local: String(local).trim(), id_pacote_paciente: id_pacote_paciente ? String(id_pacote_paciente) : null,
     valor_cobrado: Number(valor_cobrado ?? 200)
   }
+  automaticReminder(created)
   writeConsultas([...all, created])
   return { status: 201, data: plain(created) }
 }
 
 function list(req: MockRequest): MockResult {
   const me = owner(req)
+  const all = readConsultas()
+  let changed = false
+  for (const c of all) if (mine(c, me) && automaticReminder(c)) changed = true
+  if (changed) writeConsultas(all)
   const from = req.query.data_inicio ? ms(req.query.data_inicio) : -Infinity
   const to = req.query.data_fim ? ms(req.query.data_fim) : Infinity
-  const items = project(readConsultas().filter((c) => mine(c, me)))
+  const items = project(all.filter((c) => mine(c, me)))
     .filter((c) => ms(c.inicio_previsto) >= from && ms(c.inicio_previsto) <= to)
   return { status: 200, data: items }
 }
@@ -169,6 +185,7 @@ function reschedule(req: MockRequest, [id]: string[]): MockResult {
   const all = readConsultas()
   if (all.some((item) => item.id_consulta !== target.id_consulta && mine(item, owner(req)) && ms(item.inicio) < fim.getTime() && ms(item.fim) > inicio.getTime())) throw new MockHttpError(409, 'Já existe uma consulta agendada neste horário.')
   const updated = { ...target, inicio: inicio.toISOString(), fim: fim.toISOString(), valor_cobrado: Number(req.body?.valor_cobrado ?? target.valor_cobrado ?? 200) }
+  automaticReminder(updated)
   writeConsultas(all.map((item) => item.id_consulta === target.id_consulta ? updated : item))
   return { status: 200, data: withPatient(updated) }
 }
@@ -177,11 +194,17 @@ function reminder(req: MockRequest, [id]: string[]): MockResult {
   const target = findMine(req, id)
   const canal = req.body?.canal
   if (canal !== 'WHATSAPP' && canal !== 'SMS') throw new MockHttpError(400, 'Canal inválido. Use WHATSAPP ou SMS.')
+  if (target.status_lembrete === 'ENVIANDO' && target.lembrete_tentado_em && Date.now() - ms(target.lembrete_tentado_em) < 120_000) throw new MockHttpError(409, 'Já existe um envio de lembrete em andamento. Aguarde antes de reenviar.')
   const phone = patientOf(target)?.telefone
+  const sent = Boolean(phone && !phone.endsWith('1111'))
+  target.status_lembrete = sent ? 'ENVIADO' : 'FALHOU'
+  target.lembrete_tentado_em = new Date().toISOString()
+  if (sent) target.lembrete_enviado_em = new Date().toISOString()
+  writeConsultas(readConsultas().map((c) => c.id_consulta === target.id_consulta ? target : c))
   if (!phone) throw new MockHttpError(400, 'O paciente não possui telefone cadastrado.')
   // Regra do mock para ver a tela de falha: telefone terminado em 1111 "não é entregue à operadora".
   if (phone.endsWith('1111')) throw new MockHttpError(502, 'Não foi possível enviar o lembrete.')
-  return { status: 200, data: { sucesso: true, id_consulta: target.id_consulta, canal } }
+  return { status: 200, data: { sucesso: true, id_consulta: target.id_consulta, canal, status_lembrete: target.status_lembrete, lembrete_tentado_em: target.lembrete_tentado_em, lembrete_enviado_em: target.lembrete_enviado_em } }
 }
 
 export const consultaRoutes: MockRoute[] = [

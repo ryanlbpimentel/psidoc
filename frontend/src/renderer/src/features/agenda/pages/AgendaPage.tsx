@@ -179,7 +179,7 @@ export function AgendaPage() {
                   </div>
                   <ul className="space-y-3">
                     {group.items.map((c) => (
-                      <ConsultaRow key={c.id} consulta={c} highlighted={created?.id === c.id} onReminder={setReminderFor} onChangeLocation={setEditingLocation} onEdit={(consulta) => setManaging({ consulta, action: 'edit' })} onDelete={(consulta) => setManaging({ consulta, action: 'delete' })} onStart={(consulta) => void handleStart(consulta)} startDisabled={sessions.length > 0 || startingId !== null} starting={startingId === c.id} />
+                      <ConsultaRow now={now} key={c.id} consulta={c} highlighted={created?.id === c.id} onReminder={setReminderFor} onChangeLocation={setEditingLocation} onEdit={(consulta) => setManaging({ consulta, action: 'edit' })} onDelete={(consulta) => setManaging({ consulta, action: 'delete' })} onStart={(consulta) => void handleStart(consulta)} startDisabled={sessions.length > 0 || startingId !== null} starting={startingId === c.id} />
                     ))}
                   </ul>
                 </section>
@@ -190,7 +190,7 @@ export function AgendaPage() {
       </div>
 
       <NewConsultaDialog open={creating} defaultDate={applied.from > today ? applied.from : today} onClose={() => setCreating(false)} onCreated={handleCreated} />
-      <ReminderDialog consulta={reminderFor} onClose={() => setReminderFor(null)} />
+      <ReminderDialog key={reminderFor?.id ?? "closed"} consulta={reminderFor} onClose={() => setReminderFor(null)} onUpdated={() => { setReloadKey((key) => key + 1); void refreshSessions() }} />
       {editingLocation && <ChangeLocationDialog key={editingLocation.id} consulta={editingLocation} onClose={() => setEditingLocation(null)} onSaved={(id, local) => {
         setItems((current) => current.map((c) => c.id === id ? { ...c, local } : c))
         setCreated((current) => current?.id === id ? { ...current, local } : current)
