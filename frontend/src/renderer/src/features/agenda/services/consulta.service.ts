@@ -7,6 +7,8 @@ interface RawConsulta {
   inicio: string
   fim: string
   local: string
+  valor_cobrado?: number
+  id_pacote_paciente?: number | string | null
   paciente?: { nome: string }
   minutos_restantes?: number
   alertar?: boolean
@@ -18,6 +20,8 @@ const map = (r: RawConsulta): Consulta => ({
   inicio: r.inicio,
   fim: r.fim,
   local: r.local,
+  valor_cobrado: r.valor_cobrado ?? 200,
+  id_pacote_paciente: r.id_pacote_paciente == null ? null : String(r.id_pacote_paciente),
   paciente: { nome: r.paciente?.nome ?? '—' }
 })
 
@@ -32,9 +36,11 @@ export const consultaService = {
   },
 
   /** POST /consulta/agendar — duração fixa de 1h no back; 409 se houver conflito de horário. */
-  async schedule(input: { pacienteId: string; inicio: string; local: string }): Promise<Consulta> {
+  async schedule(input: { pacienteId: string; inicio: string; local: string; pacoteId?: string; valor: number }): Promise<Consulta> {
     const { data } = await api.post<RawConsulta>('/consulta/agendar', {
       id_paciente: apiId(input.pacienteId),
+      id_pacote_paciente: input.pacoteId ? apiId(input.pacoteId) : undefined,
+      valor_cobrado: input.valor,
       inicio: input.inicio,
       local: input.local
     })
@@ -50,6 +56,21 @@ export const consultaService = {
   /** PATCH /consulta/:id/estender — +10 min, uma única vez por consulta. */
   async extend(id: string): Promise<Consulta> {
     const { data } = await api.patch<RawConsulta>(`/consulta/${id}/estender`)
+    return map(data)
+  },
+
+  async reschedule(id: string, inicio: string, valor_cobrado?: number): Promise<Consulta> {
+    const { data } = await api.patch<RawConsulta>(`/consulta/${id}/remarcar`, { inicio, valor_cobrado })
+    return map(data)
+  },
+
+  async remove(id: string): Promise<void> {
+    await api.delete(`/consulta/${id}`)
+  },
+
+  /** PATCH /consulta/:id/finalizar — encerra agora uma consulta em andamento. */
+  async finish(id: string): Promise<Consulta> {
+    const { data } = await api.patch<RawConsulta>(`/consulta/${id}/finalizar`)
     return map(data)
   },
 

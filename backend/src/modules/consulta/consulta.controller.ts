@@ -1,6 +1,7 @@
 import {
     Body,
     Controller,
+    Delete,
     Get,
     HttpCode,
     HttpStatus,
@@ -22,6 +23,7 @@ import { ConsultaService } from './consulta.service'
 import { AgendarConsultaDto } from './dto/agendar-consulta.dto'
 import { ConsultarAgendaDto } from './dto/consultar-agenda.dto'
 import { EnviarLembreteDto } from './dto/enviar-lembrete.dto'
+import { AlterarConsultaDto } from './dto/alterar-consulta.dto'
 
 @ApiTags('Consultas')
 @ApiBearerAuth()
@@ -90,5 +92,26 @@ export class ConsultaController {
         @Param('id', ParseIntPipe) id: number,
     ) {
         return this.consultaService.estenderConsulta(usuario.id_usuario, id)
+    }
+
+    @Patch(':id/finalizar')
+    @ApiOperation({ summary: 'Finaliza antes do horário previsto uma consulta em andamento' })
+    @ApiResponse({ status: HttpStatus.OK, description: 'Consulta finalizada.' })
+    @ApiResponse({ status: HttpStatus.BAD_REQUEST, description: 'Consulta fora de andamento.' })
+    @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'Consulta não encontrada.' })
+    finalizarConsulta(@CurrentUser() usuario: JwtPayload, @Param('id', ParseIntPipe) id: number) {
+        return this.consultaService.finalizarConsulta(usuario.id_usuario, id)
+    }
+
+    @Delete(':id')
+    @ApiOperation({ summary: 'Exclui uma consulta e seu pagamento' })
+    excluirConsulta(@CurrentUser() usuario: JwtPayload, @Param('id', ParseIntPipe) id: number) {
+        return this.consultaService.excluirConsulta(usuario.id_usuario, id)
+    }
+
+    @Patch(':id/remarcar')
+    @ApiOperation({ summary: 'Altera a data e o horário de uma consulta fora de andamento' })
+    remarcarConsulta(@CurrentUser() usuario: JwtPayload, @Param('id', ParseIntPipe) id: number, @Body() dto: AlterarConsultaDto) {
+        return this.consultaService.remarcarConsulta(usuario.id_usuario, id, dto)
     }
 }

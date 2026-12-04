@@ -8,26 +8,33 @@ export interface DbPagamento {
   valor: number
   status_pagamento: StatusPagamento
   pago_em: string | null
+  forma_pagamento?: 'DINHEIRO' | 'PIX' | 'CARTAO_CREDITO' | 'CARTAO_DEBITO' | 'TRANSFERENCIA' | 'BOLETO' | 'OUTRO'
+  quantidade_parcelas?: number
 }
 
 export interface DbPacote {
   id_pacote: number
+  nome: string
   quantidade_sessoes: number
   valor_total: number
 }
 
 export interface DbParcela {
+  id_parcela?: string
   numero: number
   vencimento: string // AAAA-MM-DD
   valor: number
   status: StatusPagamento
+  pago_em?: string | null
+  forma_pagamento?: string | null
 }
 
-/** Pacote atribuído a um paciente, com as parcelas (US35). Não há tela para atribuir: só dados de demonstração. */
+/** Pacote atribuído a um paciente, com as parcelas (US35). */
 export interface DbPacotePaciente {
   id_pacote_paciente: number
   id_paciente: string
   id_pacote: number
+  valor_total: number
   parcelas: DbParcela[]
 }
 
@@ -81,14 +88,14 @@ function seed() {
     id_consulta: p.id, valor: p.valor, status_pagamento: p.paga ? 'PAGA' : 'PENDENTE', pago_em: p.paga ? at(p.dias, '15:00') : null
   }))
   const pacotes: DbPacote[] = [
-    { id_pacote: 1, quantidade_sessoes: 4, valor_total: 800 },
-    { id_pacote: 2, quantidade_sessoes: 8, valor_total: 1600 }
+    { id_pacote: 1, nome: 'Acompanhamento mensal', quantidade_sessoes: 4, valor_total: 800 },
+    { id_pacote: 2, nome: 'Acompanhamento estendido', quantidade_sessoes: 8, valor_total: 1600 }
   ]
   const atribuidos: DbPacotePaciente[] = [
     {
-      id_pacote_paciente: 1, id_paciente: 'p-ana', id_pacote: 1,
+      id_pacote_paciente: 1, id_paciente: 'p-ana', id_pacote: 1, valor_total: 800,
       parcelas: [
-        { numero: 1, vencimento: ymd(-1), valor: 400, status: 'PAGA' },
+        { numero: 1, vencimento: ymd(-1), valor: 400, status: 'PAGA', pago_em: new Date(`${ymd(-1)}T12:00:00`).toISOString(), forma_pagamento: 'PIX' },
         { numero: 2, vencimento: ymd(0), valor: 400, status: 'PENDENTE' }
       ]
     }
@@ -114,6 +121,10 @@ function read<T>(key: keyof typeof KEY): T {
 
 export const readPagamentos = () => read<DbPagamento[]>('pagamentos')
 export const writePagamentos = (list: DbPagamento[]) => write('pagamentos', list)
-export const readPacotes = () => read<DbPacote[]>('pacotes')
+export const readPacotes = () => read<DbPacote[]>('pacotes').map((pacote) => ({ ...pacote, nome: pacote.nome || `Pacote de ${pacote.quantidade_sessoes} sessões` }))
 export const writePacotes = (list: DbPacote[]) => write('pacotes', list)
-export const readPacotesPaciente = () => read<DbPacotePaciente[]>('atribuidos')
+export const readPacotesPaciente = () => read<DbPacotePaciente[]>('atribuidos').map((atribuicao) => ({
+  ...atribuicao,
+  valor_total: atribuicao.valor_total ?? atribuicao.parcelas.reduce((total, parcela) => total + parcela.valor, 0)
+}))
+export const writePacotesPaciente = (list: DbPacotePaciente[]) => write('atribuidos', list)

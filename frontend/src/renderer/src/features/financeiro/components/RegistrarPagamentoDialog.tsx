@@ -5,10 +5,13 @@ import { fmtDateBr, fmtRange } from '@/features/agenda/lib/time'
 import { Button } from '@/shared/components/ui/Button'
 import { Modal } from '@/shared/components/ui/Modal'
 import { Notice } from '@/shared/components/ui/Notice'
+import { SelectField } from '@/shared/components/ui/SelectField'
+import { TextField } from '@/shared/components/ui/TextField'
 import { cn } from '@/shared/lib/cn'
 import { formatBRL } from '@/shared/lib/format'
 import { financeiroService } from '../services/financeiro.service'
-import { STATUS_LABEL, type PagamentoSessao, type StatusPagamento } from '../types'
+import { maskMoney, parseMoney } from '../lib/format'
+import { FORMA_PAGAMENTO_LABEL, STATUS_LABEL, type FormaPagamento, type PagamentoSessao, type StatusPagamento } from '../types'
 
 interface RegistrarPagamentoDialogProps {
   sessao: PagamentoSessao | null
@@ -19,25 +22,31 @@ interface RegistrarPagamentoDialogProps {
 
 export function RegistrarPagamentoDialog({ sessao, pacienteNome, onClose, onSaved }: RegistrarPagamentoDialogProps) {
   const [status, setStatus] = useState<StatusPagamento>('PENDENTE')
+  const [forma, setForma] = useState<FormaPagamento>('OUTRO')
+  const [quantidadeParcelas, setQuantidadeParcelas] = useState(1)
+  const [valor, setValor] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!sessao) return
     setStatus(sessao.status)
+    setForma(sessao.forma_pagamento)
+    setQuantidadeParcelas(sessao.quantidade_parcelas)
+    setValor(formatBRL(sessao.valor))
     setError(null)
   }, [sessao])
 
   if (!sessao) return null
 
-  const changed = status !== sessao.status
+  const changed = status !== sessao.status || forma !== sessao.forma_pagamento || quantidadeParcelas !== sessao.quantidade_parcelas || parseMoney(valor) !== sessao.valor
   const close = () => !saving && onClose()
 
   const save = async () => {
     setSaving(true)
     setError(null)
     try {
-      onSaved(await financeiroService.registrarPagamento(sessao.id, status))
+      onSaved(await financeiroService.registrarPagamento(sessao.id, { status_pagamento: status, forma_pagamento: forma, quantidade_parcelas: quantidadeParcelas, valor_cobrado: parseMoney(valor) }))
       onClose()
     } catch (e) {
       setError(normalizeError(e).message)
@@ -57,6 +66,15 @@ export function RegistrarPagamentoDialog({ sessao, pacienteNome, onClose, onSave
           <X className="size-4" />
         </button>
       </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <SelectField label="Forma de pagamento" value={forma} onChange={(event) => setForma(event.target.value as FormaPagamento)} options={(Object.keys(FORMA_PAGAMENTO_LABEL) as FormaPagamento[]).map((key) => ({ value: key, label: FORMA_PAGAMENTO_LABEL[key] }))} />
+        <label className="space-y-1.5 text-body font-medium text-ink">
+          <span>Quantidade de parcelas</span>
+          <input type="number" min={1} max={36} value={quantidadeParcelas} onChange={(event) => setQuantidadeParcelas(Math.max(1, Number(event.target.value)))} className="h-11 w-full rounded-xl border border-line bg-slate-50 px-3.5 text-body outline-none focus:border-brand-700 focus:ring-2 focus:ring-brand-700/20" />
+        </label>
+      </div>
+      <div className="mt-4"><TextField label="Valor cobrado pela sessão (R$)" inputMode="numeric" value={valor} onChange={(event) => setValor(maskMoney(event.target.value))} /></div>
       <p className="mt-4 text-body text-muted">Informe o status de pagamento desta sessão.</p>
 
       <div className="mt-4 rounded-xl bg-brand-100/60 p-4">
@@ -108,7 +126,7 @@ export function RegistrarPagamentoDialog({ sessao, pacienteNome, onClose, onSave
 
       <div className="mt-5 flex justify-end gap-2.5 border-t border-line pt-4">
         <Button variant="outline" onClick={close} disabled={saving}>Cancelar</Button>
-        <Button onClick={() => void save()} loading={saving} disabled={!changed}>Salvar status</Button>
+        <Button onClick={() => void save()} loading={saving} disabled={!changed || parseMoney(valor) <= 0}>Salvar pagamento</Button>
       </div>
     </Modal>
   )

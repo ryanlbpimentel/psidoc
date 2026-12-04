@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react'
-import { CloudOff, Layers, RefreshCw, UserSearch } from 'lucide-react'
+import { CloudOff, Layers, Pencil, RefreshCw, UserSearch, Trash2 } from 'lucide-react'
+import { normalizeError } from '@/core/http/errors'
 import { PatientCombobox, type PatientOption } from '@/features/agenda/components/PatientCombobox'
 import { fmtYmdBr } from '@/features/agenda/lib/time'
 import { useBreadcrumbs } from '@/layout/breadcrumbContext'
 import { Button } from '@/shared/components/ui/Button'
 import { SelectField } from '@/shared/components/ui/SelectField'
+import { Modal } from '@/shared/components/ui/Modal'
+import { Notice } from '@/shared/components/ui/Notice'
 import { StateCard } from '@/shared/components/StateCard'
 import { cn } from '@/shared/lib/cn'
 import { formatBRL } from '@/shared/lib/format'
 import { FinanceiroHeader, StatusBadge } from '../components/FinanceiroHeader'
+import { EditarValorPacoteDialog } from '../components/EditarValorPacoteDialog'
 import { pacoteLabel } from '../lib/format'
 import { financeiroService } from '../services/financeiro.service'
 import type { PacotePaciente } from '../types'
@@ -20,6 +24,10 @@ export function ParcelasPage() {
   const [selectedId, setSelectedId] = useState('')
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const [reloadKey, setReloadKey] = useState(0)
+  const [removing, setRemoving] = useState(false)
+  const [editing, setEditing] = useState<PacotePaciente | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [removeError, setRemoveError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!paciente) return
@@ -40,15 +48,37 @@ export function ParcelasPage() {
   }, [paciente, reloadKey])
 
   const pacote = pacotes.find((p) => p.id === selectedId)
+  const onPacienteChange = (selecionado: PatientOption) => {
+    setPacotes([])
+    setSelectedId('')
+    setStatus('loading')
+    setPaciente(selecionado)
+  }
   const pago = pacote?.parcelas.filter((p) => p.status === 'PAGA').reduce((s, p) => s + p.valor, 0) ?? 0
   const pendente = pacote?.parcelas.filter((p) => p.status === 'PENDENTE').reduce((s, p) => s + p.valor, 0) ?? 0
+  const desatribuir = async () => {
+    if (!pacote) return
+    setBusy(true)
+    setRemoveError(null)
+    try {
+      await financeiroService.desatribuirPacote(pacote.id)
+      const restantes = pacotes.filter((item) => item.id !== pacote.id)
+      setPacotes(restantes)
+      setSelectedId(restantes[0]?.id ?? '')
+      setRemoving(false)
+    } catch (cause) {
+      setRemoveError(normalizeError(cause).message)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <div className="mx-auto max-w-[1100px]">
       <FinanceiroHeader title="Parcelas do pacote" subtitle="Acompanhe os valores pagos e pendentes do pacote selecionado." />
 
       <section aria-label="Paciente e pacote" className="mt-5 grid gap-4 rounded-2xl border border-line bg-surface p-5 md:grid-cols-2">
-        <PatientCombobox value={paciente} onChange={setPaciente} />
+        <PatientCombobox value={paciente} onChange={onPacienteChange} />
         <SelectField
           label="Pacote selecionado"
           value={selectedId}
@@ -95,9 +125,17 @@ export function ParcelasPage() {
 
             <div className="mt-6 mb-3 flex items-center justify-between">
               <h2 className="text-body font-bold text-ink">
-                Parcelas · {pacote.parcelas.length} de {formatBRL(pacote.parcelas[0]?.valor ?? 0)}
+                {pacote.nome} · {pacote.parcelas.length} parcelas
               </h2>
               <span className="text-caption text-muted">{pacote.quantidade_sessoes} sessões no pacote</span>
+            </div>
+            <div className="mb-3 flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setEditing(pacote)} disabled={pacote.parcelas.every((parcela) => parcela.status === 'PAGA')}>
+                <Pencil className="size-4" aria-hidden /> Editar valor do pacote
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => { setRemoveError(null); setRemoving(true) }}>
+                <Trash2 className="size-4" aria-hidden /> Desatribuir pacote
+              </Button>
             </div>
             <div className="overflow-hidden rounded-2xl border border-line bg-surface">
               <table className="w-full text-left">
@@ -121,10 +159,20 @@ export function ParcelasPage() {
                 </tbody>
               </table>
             </div>
-            <p className="mt-3 text-caption text-muted">As parcelas de pacotes não entram no faturamento mensal.</p>
+            <p className="mt-3 text-caption text-muted">Parcelas pagas entram no faturamento do mês do recebimento.</p>
           </>
         )}
       </div>
+      <Modal open={removing && !!pacote} onClose={() => !busy && setRemoving(false)} labelledBy="desatribuir-title" className="max-w-[460px]">
+        <h2 id="desatribuir-title" className="text-lead font-bold text-ink">Desatribuir este pacote?</h2>
+        <p className="mt-2 text-body text-muted">O pacote será removido de {paciente?.nome}. Consultas, parcelas e recebimentos associados serão apagados permanentemente.</p>
+        {removeError && <Notice tone="error" className="mt-4"><p>{removeError}</p></Notice>}
+        <div className="mt-5 flex justify-end gap-2.5">
+          <Button variant="outline" onClick={() => setRemoving(false)} disabled={busy}>Manter pacote</Button>
+          <Button variant="danger" onClick={() => void desatribuir()} loading={busy}>Desatribuir</Button>
+        </div>
+      </Modal>
+      <EditarValorPacoteDialog pacote={editing} onClose={() => setEditing(null)} onSaved={(atualizado) => setPacotes((current) => current.map((item) => item.id === atualizado.id ? atualizado : item))} />
     </div>
   )
 }

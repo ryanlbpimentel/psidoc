@@ -13,6 +13,7 @@ interface SessionContextValue {
   lastEnded: Sessao | null
   refresh: () => Promise<void>
   extend: (id: string) => Promise<void>
+  finish: (id: string) => Promise<void>
   dismissEnded: () => void
 }
 
@@ -71,11 +72,15 @@ export function SessionProvider({ enabled, children }: { enabled: boolean; child
     },
     [refresh]
   )
+  const finish = useCallback(async (id: string) => {
+    await consultaService.finish(id)
+    await refresh()
+  }, [refresh])
   const dismissEnded = useCallback(() => setLastEnded(null), [])
 
   const value = useMemo(
-    () => ({ sessions, loaded, failed, lastEnded, refresh, extend, dismissEnded }),
-    [sessions, loaded, failed, lastEnded, refresh, extend, dismissEnded]
+    () => ({ sessions, loaded, failed, lastEnded, refresh, extend, finish, dismissEnded }),
+    [sessions, loaded, failed, lastEnded, refresh, extend, finish, dismissEnded]
   )
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }

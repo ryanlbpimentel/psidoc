@@ -10,6 +10,8 @@ export interface DbConsulta {
   inicio: string
   fim: string
   local: string
+  id_pacote_paciente?: string | null
+  valor_cobrado?: number
 }
 
 const KEY = 'psidoc:mock:consultas'

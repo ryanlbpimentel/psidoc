@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, MessageCircle } from 'lucide-react'
+import { ArrowRight, MessageCircle, Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/shared/components/ui/Button'
 import { cn } from '@/shared/lib/cn'
 import { durationMin, fmtRange, isOngoing } from '../lib/time'
@@ -10,9 +10,11 @@ interface ConsultaRowProps {
   now: number
   highlighted?: boolean
   onReminder: (consulta: Consulta) => void
+  onEdit: (consulta: Consulta) => void
+  onDelete: (consulta: Consulta) => void
 }
 
-export function ConsultaRow({ consulta, now, highlighted, onReminder }: ConsultaRowProps) {
+export function ConsultaRow({ consulta, now, highlighted, onReminder, onEdit, onDelete }: ConsultaRowProps) {
   const ongoing = isOngoing(consulta, now)
   return (
     <li
@@ -34,6 +36,10 @@ export function ConsultaRow({ consulta, now, highlighted, onReminder }: Consulta
       <Button variant="outline" size="sm" onClick={() => onReminder(consulta)} className="shrink-0">
         <MessageCircle className="size-4" aria-hidden /> Enviar lembrete
       </Button>
+      {!ongoing && <>
+        <Button variant="ghost" size="sm" onClick={() => onEdit(consulta)} aria-label={`Alterar data da sessão de ${consulta.paciente.nome}`}><Pencil className="size-4" aria-hidden /></Button>
+        <Button variant="ghost" size="sm" onClick={() => onDelete(consulta)} aria-label={`Excluir sessão de ${consulta.paciente.nome}`}><Trash2 className="size-4" aria-hidden /></Button>
+      </>}
       <Link
         to={ongoing ? '/sessao' : `/pacientes/${consulta.id_paciente}`}
         className="flex w-[104px] shrink-0 items-center justify-end gap-1 text-body font-semibold text-brand-700 hover:underline"

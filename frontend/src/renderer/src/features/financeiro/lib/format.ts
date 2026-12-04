@@ -21,5 +21,5 @@ export const parseMoney = (text: string) => Number(text.replace(/\D/g, '') || '0
 /** Máscara do campo de dinheiro: "120000" → "R$ 1.200,00"; vazio continua vazio. */
 export const maskMoney = (text: string) => (text.replace(/\D/g, '') ? formatBRL(parseMoney(text)) : '')
 
-export const pacoteLabel = (p: { quantidade_sessoes: number; valor_total: number }) =>
-  `${p.quantidade_sessoes} ${p.quantidade_sessoes === 1 ? 'sessão' : 'sessões'} · ${formatBRL(p.valor_total)}`
+export const pacoteLabel = (p: { nome: string; quantidade_sessoes: number; valor_total: number }) =>
+  `${p.nome} · ${p.quantidade_sessoes} ${p.quantidade_sessoes === 1 ? 'sessão' : 'sessões'} · ${formatBRL(p.valor_total)}`

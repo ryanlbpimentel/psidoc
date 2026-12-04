@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { parseMoney } from './lib/format'
 
 export const pacoteSchema = z.object({
+  nome: z.string().trim().min(1, 'Informe o nome do pacote.').max(100, 'Use até 100 caracteres.'),
   quantidade: z
     .string()
     .trim()
