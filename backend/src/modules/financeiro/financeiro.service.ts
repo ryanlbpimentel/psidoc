@@ -7,13 +7,18 @@ import { AtribuirPacoteDto } from './dto/atribuir-pacote.dto'
 import { RegistrarParcelaDto } from './dto/registrar-parcela.dto'
 import { estadoPagamento } from './estados/estado-pagamento'
 import { FonteRecebimento, RecebimentoParcela, RecebimentoSessao } from './faturamento/fonte-recebimento'
+import { DesatribuirPacote, ExcluirPacote } from './pacotes/exclusao-pacote'
 
 @Injectable()
 export class FinanceiroService {
     private readonly fontesRecebimento: FonteRecebimento[]
+    private readonly desatribuicao: DesatribuirPacote
+    private readonly exclusao: ExcluirPacote
 
     constructor(private readonly prisma: PrismaService) {
         this.fontesRecebimento = [new RecebimentoSessao(prisma), new RecebimentoParcela(prisma)]
+        this.desatribuicao = new DesatribuirPacote(prisma)
+        this.exclusao = new ExcluirPacote(prisma)
     }
 
     async pagamentos(idPsicologo: number, idPaciente: number) {
@@ -202,34 +207,12 @@ export class FinanceiroService {
         }, { isolationLevel: 'Serializable' })
     }
 
-    async desatribuirPacote(idPsicologo: number, idAtribuicao: number) {
-        const atribuicao = await this.prisma.pacotePaciente.findFirst({
-            where: { id_pacote_paciente: idAtribuicao, paciente: { id_psicologo: idPsicologo } },
-        })
-        if (!atribuicao) throw new NotFoundException('Pacote atribuído não encontrado.')
-        const agora = new Date()
-        const emAndamento = await this.prisma.consulta.count({ where: { id_pacote_paciente: idAtribuicao, id_psicologo: idPsicologo, inicio: { lte: agora }, fim: { gt: agora } } })
-        if (emAndamento > 0) throw new ConflictException('Não é possível excluir um pacote com sessão em andamento.')
-        await this.prisma.$transaction([
-            this.prisma.consulta.deleteMany({ where: { id_pacote_paciente: idAtribuicao, id_psicologo: idPsicologo } }),
-            this.prisma.pacotePaciente.delete({ where: { id_pacote_paciente: idAtribuicao } }),
-        ])
-        return { sucesso: true, id_pacote_paciente: idAtribuicao }
+    desatribuirPacote(idPsicologo: number, idAtribuicao: number) {
+        return this.desatribuicao.executar(idPsicologo, idAtribuicao)
     }
 
-    async excluirPacote(idPsicologo: number, idPacote: number) {
-        const pacote = await this.prisma.pacote.findUnique({ where: { id_pacote: idPacote }, include: { atribuicoes: { select: { id_pacote_paciente: true, paciente: { select: { id_psicologo: true } } } } } })
-        if (!pacote) throw new NotFoundException('Pacote não encontrado.')
-        if (pacote.atribuicoes.some((item) => item.paciente.id_psicologo !== idPsicologo)) throw new ConflictException('O pacote está atribuído a pacientes de outro psicólogo.')
-        const agora = new Date()
-        const emAndamento = await this.prisma.consulta.count({ where: { id_pacote_paciente: { in: pacote.atribuicoes.map((item) => item.id_pacote_paciente) }, id_psicologo: idPsicologo, inicio: { lte: agora }, fim: { gt: agora } } })
-        if (emAndamento > 0) throw new ConflictException('Não é possível excluir um pacote com sessão em andamento.')
-        await this.prisma.$transaction([
-            this.prisma.consulta.deleteMany({ where: { id_pacote_paciente: { in: pacote.atribuicoes.map((item) => item.id_pacote_paciente) }, id_psicologo: idPsicologo } }),
-            this.prisma.pacotePaciente.deleteMany({ where: { id_pacote: idPacote } }),
-            this.prisma.pacote.delete({ where: { id_pacote: idPacote } }),
-        ])
-        return { sucesso: true, id_pacote: idPacote }
+    excluirPacote(idPsicologo: number, idPacote: number) {
+        return this.exclusao.executar(idPsicologo, idPacote)
     }
 
     async pacotesDoPaciente(idPsicologo: number, idPaciente: number) {
