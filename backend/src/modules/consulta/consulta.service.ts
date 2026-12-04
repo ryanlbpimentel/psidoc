@@ -12,11 +12,10 @@ import { ConsultarAgendaDto } from './dto/consultar-agenda.dto'
 import { EnviarLembreteDto } from './dto/enviar-lembrete.dto'
 import { AlterarConsultaDto } from './dto/alterar-consulta.dto'
 import { AlterarLocalConsultaDto } from './dto/alterar-local-consulta.dto'
-import { projetarAgenda, type SessaoTemporal } from './sessao.util'
+import { projetarAgenda } from './sessao.util'
+import { estadoSessao, type AcaoSessao } from './estado-sessao'
 import { FinalizarConsultaDto } from './dto/finalizar-consulta.dto'
 import { PagamentoService } from '../financeiro/pagamentos/pagamento.service'
-
-const EXTENSAO_SESSAO_MS = 10 * 60 * 1000
 
 @Injectable()
 export class ConsultaService {
@@ -212,23 +211,18 @@ export class ConsultaService {
         return this.alterarSessao(idPsicologo, idConsulta, 'finalizar', dto)
     }
 
-    private async alterarSessao(idPsicologo: number, idConsulta: number, acao: 'iniciar' | 'pausar' | 'retomar' | 'estender' | 'finalizar', dto: FinalizarConsultaDto = {}) {
+    private async alterarSessao(idPsicologo: number, idConsulta: number, acao: AcaoSessao, dto: FinalizarConsultaDto = {}) {
         return this.prisma.$transaction(async (tx) => {
             await tx.$queryRaw`SELECT id_usuario FROM psicologo WHERE id_usuario = ${idPsicologo} FOR UPDATE`
             const consulta = await tx.consulta.findFirst({ where: { id_consulta: idConsulta, id_psicologo: idPsicologo } })
             if (!consulta) throw new NotFoundException('Consulta não encontrada.')
             const agora = new Date()
-            const aberta = consulta.status_sessao === 'EM_ANDAMENTO' || consulta.status_sessao === 'PAUSADA'
+            const estadoAtual = estadoSessao(consulta.status_sessao)
+            const transicao = estadoAtual[acao](consulta, agora)
             if (acao === 'iniciar') {
-                if (consulta.status_sessao !== 'AGENDADA') throw new BadRequestException('Esta sessão já foi iniciada.')
                 const outra = await tx.consulta.findFirst({ where: { id_psicologo: idPsicologo, status_sessao: { in: ['EM_ANDAMENTO', 'PAUSADA'] } } })
                 if (outra) throw new ConflictException('Finalize a sessão atual antes de iniciar outro atendimento.')
-            } else if (!aberta) {
-                throw new BadRequestException('A sessão não está aberta.')
             }
-            if (acao === 'pausar' && consulta.status_sessao !== 'EM_ANDAMENTO') throw new BadRequestException('A sessão já está pausada.')
-            if (acao === 'retomar' && consulta.status_sessao !== 'PAUSADA') throw new BadRequestException('A sessão não está pausada.')
-            if (acao === 'estender' && consulta.extensao_minutos > 0) throw new BadRequestException('A sessão já foi estendida.')
 
             if (acao === 'finalizar') {
                 if (dto.pagamento && dto.parcelas_recebidas?.length) throw new BadRequestException('Escolha configurar o pagamento ou confirmar parcelas existentes.')
@@ -236,17 +230,15 @@ export class ConsultaService {
                 for (const recebimento of dto.parcelas_recebidas ?? []) await this.pagamentoService.registrarParcelaSessaoTransacao(tx, idPsicologo, idConsulta, recebimento.id_parcela, { status_pagamento: 'PAGA', forma_pagamento: recebimento.forma_pagamento })
             }
 
-            const encerrarPausa = (acao === 'retomar' || acao === 'finalizar') && consulta.pausada_em !== null
-            const status: SessaoTemporal['status_sessao'] = acao === 'pausar' ? 'PAUSADA' : acao === 'finalizar' ? 'FINALIZADA' : acao === 'estender' ? consulta.status_sessao : 'EM_ANDAMENTO'
             const atualizada = await tx.consulta.update({
                 where: { id_consulta: idConsulta },
                 data: {
-                    status_sessao: status,
-                    iniciada_em: acao === 'iniciar' ? agora : consulta.iniciada_em,
-                    pausada_em: acao === 'pausar' ? agora : encerrarPausa ? null : consulta.pausada_em,
-                    finalizada_em: acao === 'finalizar' ? agora : consulta.finalizada_em,
-                    pausa_acumulada_ms: consulta.pausa_acumulada_ms + (encerrarPausa ? Math.max(0, agora.getTime() - consulta.pausada_em!.getTime()) : 0),
-                    extensao_minutos: acao === 'estender' ? EXTENSAO_SESSAO_MS / 60_000 : consulta.extensao_minutos,
+                    status_sessao: transicao.status_sessao,
+                    iniciada_em: transicao.iniciada_em ?? consulta.iniciada_em,
+                    pausada_em: transicao.pausada_em === undefined ? consulta.pausada_em : transicao.pausada_em,
+                    finalizada_em: transicao.finalizada_em ?? consulta.finalizada_em,
+                    pausa_acumulada_ms: transicao.pausa_acumulada_ms ?? consulta.pausa_acumulada_ms,
+                    extensao_minutos: transicao.extensao_minutos ?? consulta.extensao_minutos,
                     valor_cobrado: dto.pagamento?.valor_cobrado ?? consulta.valor_cobrado,
                 },
                 include: { paciente: { select: { nome: true } } },
