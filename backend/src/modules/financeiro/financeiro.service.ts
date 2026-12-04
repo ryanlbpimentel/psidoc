@@ -6,10 +6,15 @@ import { RegistrarPagamentoDto } from './dto/registrar-pagamento.dto'
 import { AtribuirPacoteDto } from './dto/atribuir-pacote.dto'
 import { RegistrarParcelaDto } from './dto/registrar-parcela.dto'
 import { estadoPagamento } from './estados/estado-pagamento'
+import { FonteRecebimento, RecebimentoParcela, RecebimentoSessao } from './faturamento/fonte-recebimento'
 
 @Injectable()
 export class FinanceiroService {
-    constructor(private readonly prisma: PrismaService) {}
+    private readonly fontesRecebimento: FonteRecebimento[]
+
+    constructor(private readonly prisma: PrismaService) {
+        this.fontesRecebimento = [new RecebimentoSessao(prisma), new RecebimentoParcela(prisma)]
+    }
 
     async pagamentos(idPsicologo: number, idPaciente: number) {
         const paciente = await this.prisma.paciente.findFirst({ where: { id_paciente: idPaciente, id_psicologo: idPsicologo } })
@@ -74,19 +79,8 @@ export class FinanceiroService {
         const [ano, numeroMes] = mes.split('-').map(Number)
         const inicio = new Date(Date.UTC(ano, numeroMes - 1, 1))
         const fim = new Date(Date.UTC(ano, numeroMes, 1))
-        const [pagamentos, parcelas] = await Promise.all([this.prisma.pagamento.findMany({
-            where: { status_pagamento: 'PAGA', data_pagamento: { gte: inicio, lt: fim }, consulta: { id_psicologo: idPsicologo, id_pacote_paciente: null } },
-            include: { consulta: { include: { paciente: { select: { nome: true } } } } },
-            orderBy: { data_pagamento: 'asc' },
-        }), this.prisma.parcela.findMany({
-            where: { status: 'PAGA', pago_em: { gte: inicio, lt: fim }, pacote_paciente: { paciente: { id_psicologo: idPsicologo } } },
-            include: { pacote_paciente: { include: { paciente: { select: { nome: true } } } } },
-            orderBy: { pago_em: 'asc' },
-        })])
-        const recebimentos = [
-            ...pagamentos.map((pagamento) => ({ id: `sessao-${pagamento.id_consulta}`, tipo: 'SESSAO', pago_em: pagamento.data_pagamento, valor: Number(pagamento.consulta.valor_cobrado), paciente: { nome: pagamento.consulta.paciente.nome } })),
-            ...parcelas.map((parcela) => ({ id: `parcela-${parcela.id_parcela}`, tipo: 'PARCELA_PACOTE', pago_em: parcela.pago_em, valor: Number(parcela.valor), paciente: { nome: parcela.pacote_paciente.paciente.nome } })),
-        ].sort((a, b) => (a.pago_em?.getTime() ?? 0) - (b.pago_em?.getTime() ?? 0))
+        const listas = await Promise.all(this.fontesRecebimento.map((fonte) => fonte.buscar(idPsicologo, inicio, fim)))
+        const recebimentos = listas.flat().sort((a, b) => (a.pago_em?.getTime() ?? 0) - (b.pago_em?.getTime() ?? 0))
         return { mes, total: recebimentos.reduce((total, item) => total + item.valor, 0), recebimentos }
     }
 
