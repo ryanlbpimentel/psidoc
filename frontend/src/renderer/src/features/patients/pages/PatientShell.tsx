@@ -24,10 +24,10 @@ export interface PatientOutletContext {
   requestDelete: () => void
 }
 
-// "Dados cadastrais" virou Prontuário; o antigo "Prontuário" (registros das sessões) virou Anotações.
+// O histórico dos atendimentos fica separado dos dados cadastrais do prontuário.
 const TABS = [
   { label: 'Prontuário', path: '' },
-  { label: 'Anotações', path: 'anotacoes' },
+  { label: 'Sessões', path: 'sessoes' },
   { label: 'Anamnese', path: 'anamnese' },
   { label: 'Evolução', path: 'evolucao' },
   { label: 'Financeiro', path: 'financeiro' },
@@ -71,7 +71,7 @@ export function PatientShell() {
     if (archived) {
       return [
         { label: 'Pacientes', to: '/pacientes/arquivados' },
-        { label: section === 'anotacoes' ? 'Registros arquivados' : 'Ficha arquivada' }
+        { label: section === 'sessoes' ? 'Sessões do paciente arquivado' : 'Ficha arquivada' }
       ]
     }
     return [{ label: 'Pacientes', to: '/pacientes' }, { label: patient.nome }]

@@ -11,6 +11,7 @@ import { PrismaService } from '@common/prisma/prisma.service'
 import { paginarPrisma } from '@common/pagination/pagination.util'
 
 import { ConsultarPacienteDto } from './dto/consultar-paciente.dto'
+import { ConsultarSessoesPacienteDto } from './dto/consultar-sessoes-paciente.dto'
 import { CadastrarPacienteDto } from './dto/cadastrar-paciente.dto'
 import { CadastrarResponsavelDto } from './dto/cadastrar-responsavel.dto'
 import { AtualizarPacienteDto } from './dto/atualizar-paciente.dto'
@@ -95,6 +96,42 @@ export class PacienteService {
         }
 
         return paciente
+    }
+
+    async consultarSessoes(idPsicologo: number, idPaciente: number, dto: ConsultarSessoesPacienteDto) {
+        const paciente = await this.prisma.paciente.findFirst({
+            where: { id_paciente: idPaciente, id_psicologo: idPsicologo },
+            select: { id_paciente: true },
+        })
+        if (!paciente) throw new NotFoundException('Paciente não encontrado.')
+
+        const inicio = dto.data_inicio ? new Date(dto.data_inicio) : undefined
+        const fim = dto.data_fim ? new Date(dto.data_fim) : undefined
+        if (inicio && fim && inicio > fim) throw new BadRequestException('A data inicial não pode ser posterior à data final.')
+
+        const where: Prisma.ConsultaWhereInput = {
+            id_psicologo: idPsicologo,
+            id_paciente: idPaciente,
+            status_sessao: 'FINALIZADA',
+        }
+        if (inicio || fim) where.inicio = { gte: inicio, lte: fim }
+        if (dto.busca) where.local = { contains: dto.busca, mode: 'insensitive' }
+        const ordem = dto.ordem ?? 'asc'
+
+        return paginarPrisma(this.prisma.consulta, {
+            where,
+            orderBy: [{ inicio: ordem }, { id_consulta: ordem }],
+            select: {
+                id_consulta: true,
+                inicio: true,
+                fim: true,
+                local: true,
+                iniciada_em: true,
+                finalizada_em: true,
+                pausa_acumulada_ms: true,
+                extensao_minutos: true,
+            },
+        }, dto)
     }
 
     async atualizarPaciente(idPsicologo: number, idPaciente: number, dto: AtualizarPacienteDto) {

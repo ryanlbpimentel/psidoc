@@ -3,10 +3,18 @@ import { normalizeError } from '@/core/http/errors'
 import { onlyDigits } from '@/shared/lib/masks'
 import { mapAddress, mapBackendVinculoToGuardian, mapPacienteToPatient } from '../mappers'
 import type {
-  Address, AddressDto, CreatePatientDto, Guardian, GuardianDto, Patient, PatientRecord, PatientsPage, UpdatePatientDto
+  Address, AddressDto, CreatePatientDto, Guardian, GuardianDto, Patient, PatientRecord, PatientSession, PatientSessionsPage, PatientSessionsQuery, PatientsPage, UpdatePatientDto
 } from '../types'
 
 const BASE = '/paciente'
+
+interface RawSessionPage {
+  itens: (Omit<PatientSession, 'id'> & { id_consulta: number | string })[]
+  total: number
+  pagina: number
+  limite: number
+  total_paginas: number
+}
 
 export const patientsService = {
   async list(params: { status?: 'ATIVO' | 'ARQUIVADO' | 'FINALIZADO'; busca: string; page: number; pageSize: number }): Promise<PatientsPage> {
@@ -117,6 +125,36 @@ export const patientsService = {
 
   async removeGuardian(id: string, guardianId: string): Promise<void> {
     await api.delete(`${BASE}/${id}/responsavel/${guardianId}`)
+  },
+
+  async listSessions(id: string, query: PatientSessionsQuery, signal?: AbortSignal): Promise<PatientSessionsPage> {
+    const { data } = await api.get<RawSessionPage>(`${BASE}/${id}/sessoes`, {
+      signal,
+      params: {
+        data_inicio: query.data_inicio,
+        data_fim: query.data_fim,
+        busca: query.busca || undefined,
+        ordem: query.ordem,
+        pagina: query.pagina,
+        limite: query.limite,
+      },
+    })
+    return {
+      items: data.itens.map((sessao) => ({
+        id: String(sessao.id_consulta),
+        inicio: sessao.inicio,
+        fim: sessao.fim,
+        local: sessao.local,
+        iniciada_em: sessao.iniciada_em,
+        finalizada_em: sessao.finalizada_em,
+        pausa_acumulada_ms: sessao.pausa_acumulada_ms,
+        extensao_minutos: sessao.extensao_minutos,
+      })),
+      total: data.total,
+      page: data.pagina,
+      pageSize: data.limite,
+      totalPages: data.total_paginas,
+    }
   },
 
   // Registros do paciente (usado na consulta de arquivados)

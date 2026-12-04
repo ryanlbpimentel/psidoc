@@ -63,6 +63,34 @@ export interface PatientsPage {
   totais?: { ativos: number; arquivados: number }
 }
 
+export interface PatientSession {
+  id: string
+  inicio: string
+  fim: string
+  local: string
+  iniciada_em: string | null
+  finalizada_em: string | null
+  pausa_acumulada_ms: number
+  extensao_minutos: number
+}
+
+export interface PatientSessionsQuery {
+  data_inicio?: string
+  data_fim?: string
+  busca?: string
+  ordem: 'asc' | 'desc'
+  pagina: number
+  limite: number
+}
+
+export interface PatientSessionsPage {
+  items: PatientSession[]
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
+}
+
 // Corpos enviados à API
 export interface CreatePatientDto {
   nome: string

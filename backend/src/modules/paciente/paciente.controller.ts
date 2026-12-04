@@ -23,6 +23,7 @@ import { RoleGuard } from '@common/role/role.guard'
 import { PacienteService } from './paciente.service'
 import { CadastrarPacienteDto } from './dto/cadastrar-paciente.dto'
 import { ConsultarPacienteDto } from './dto/consultar-paciente.dto'
+import { ConsultarSessoesPacienteDto } from './dto/consultar-sessoes-paciente.dto'
 import { AtualizarPacienteDto } from './dto/atualizar-paciente.dto'
 import { AtualizarEnderecoDto } from './dto/atualizar-endereco.dto'
 import { CadastrarResponsavelDto } from './dto/cadastrar-responsavel.dto'
@@ -58,6 +59,15 @@ export class PacienteController {
         @Query() dto: ConsultarPacienteDto,
     ) {
         return this.pacienteService.consultarPaciente(usuario.id_usuario, dto)
+    }
+
+    @Get(':id/sessoes')
+    @ApiOperation({ summary: 'Consulta o histórico paginado de sessões finalizadas do paciente' })
+    @ApiResponse({ status: HttpStatus.OK, description: 'Histórico retornado em ordem cronológica, com filtros e paginação.' })
+    @ApiResponse({ status: HttpStatus.BAD_REQUEST, description: 'Filtros, período ou paginação inválidos.' })
+    @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'Paciente não encontrado.' })
+    consultarSessoes(@CurrentUser() usuario: JwtPayload, @Param('id', ParseIntPipe) id: number, @Query() dto: ConsultarSessoesPacienteDto) {
+        return this.pacienteService.consultarSessoes(usuario.id_usuario, id, dto)
     }
 
     @Get(':id')

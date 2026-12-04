@@ -13,7 +13,7 @@ import { PagamentosPage } from '@/features/financeiro/pages/PagamentosPage'
 import { ParcelasPage } from '@/features/financeiro/pages/ParcelasPage'
 import { ManagerPsychologistsPage } from '@/features/manager/pages/ManagerPsychologistsPage'
 import { ArchivedPatientsPage } from '@/features/patients/pages/ArchivedPatientsPage'
-import { PatientNotesPage } from '@/features/patients/pages/PatientNotesPage'
+import { PatientSessionsPage } from '@/features/patients/pages/PatientSessionsPage'
 import { PatientFinancePage } from '@/features/patients/pages/PatientFinancePage'
 import { PatientRecordEdit } from '@/features/patients/pages/PatientRecordEdit'
 import { PatientRecordView } from '@/features/patients/pages/PatientRecordView'
@@ -52,7 +52,8 @@ export function AppRoutes() {
           <Route path="/pacientes/:id" element={<PatientShell />}>
             <Route index element={<PatientRecordView />} />
             <Route path="editar" element={<PatientRecordEdit />} />
-            <Route path="anotacoes" element={<PatientNotesPage />} />
+            <Route path="sessoes" element={<PatientSessionsPage />} />
+            <Route path="anotacoes" element={<Navigate to="../sessoes" replace />} />
             <Route path="financeiro" element={<PatientFinancePage />} />
             <Route path=":aba" element={<PatientSoonPage />} />
           </Route>

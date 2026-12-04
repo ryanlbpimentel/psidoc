@@ -125,8 +125,8 @@ export function ArchivedPatientsPage() {
                 <td className="px-4 py-3.5">
                   <div className="flex flex-col items-start gap-1 text-caption font-semibold text-brand-700">
                     <Link to={`/pacientes/${p.id}`} className="hover:underline">Ver ficha</Link>
-                    <Link to={`/pacientes/${p.id}/anotacoes`} className="flex items-center gap-1 hover:underline">
-                      Registros arquivados <ArrowRight className="size-3" aria-hidden />
+                    <Link to={`/pacientes/${p.id}/sessoes`} className="flex items-center gap-1 hover:underline">
+                      Ver sessões <ArrowRight className="size-3" aria-hidden />
                     </Link>
                   </div>
                 </td>

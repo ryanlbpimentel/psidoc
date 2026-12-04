@@ -3,6 +3,7 @@ import type { Address, Guardian, Patient, PatientStatus } from '@/features/patie
 import { readUsers } from './db'
 import { MockHttpError, requireRole, type MockRequest, type MockResult, type MockRoute } from './http'
 import { readPatients, writePatients, type DbPatient } from './patients.db'
+import { readConsultas } from './consulta.db'
 
 // Regras de validação espelham os DTOs do back (class-validator).
 const GENDERS = ['MASCULINO', 'FEMININO', 'OUTRO', 'NAO_INFORMADO']
@@ -284,10 +285,60 @@ function listRecords(req: MockRequest, [id]: string[]): MockResult {
   return { status: 200, data: records }
 }
 
+function listSessions(req: MockRequest, [id]: string[]): MockResult {
+  const me = String(requireRole(req, 'PSICOLOGO').sub)
+  findPatient(readPatients(), id)
+  const pagina = Number(req.query.pagina ?? 1)
+  const limite = Number(req.query.limite ?? 10)
+  const ordem = req.query.ordem ?? 'asc'
+  const busca = (req.query.busca ?? '').trim()
+  if (!Number.isInteger(pagina) || pagina < 1) throw new MockHttpError(400, 'A página deve ser um número inteiro a partir de 1.')
+  if (!Number.isInteger(limite) || limite < 1 || limite > 100) throw new MockHttpError(400, 'O limite deve ser um número inteiro entre 1 e 100.')
+  if (ordem !== 'asc' && ordem !== 'desc') throw new MockHttpError(400, 'Use asc ou desc para ordenar as sessões')
+  if (busca.length > 255) throw new MockHttpError(400, 'A busca deve ter no máximo 255 caracteres')
+  const dateFilter = (value: string | undefined): number | undefined => {
+    if (value === undefined) return undefined
+    const date = value.slice(0, 10)
+    if (!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(value) || Number.isNaN(Date.parse(value)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
+      throw new MockHttpError(400, 'Informe uma data válida (ISO 8601)')
+    }
+    return Date.parse(value)
+  }
+  const inicio = dateFilter(req.query.data_inicio)
+  const fim = dateFilter(req.query.data_fim)
+  if (inicio !== undefined && fim !== undefined && inicio > fim) throw new MockHttpError(400, 'A data inicial não pode ser posterior à data final.')
+  const direction = ordem === 'asc' ? 1 : -1
+  const filtered = readConsultas()
+    .filter((c) => c.id_paciente === id && (c.id_psicologo === me || c.id_psicologo === '*') && c.status_sessao === 'FINALIZADA')
+    .filter((c) => (inicio === undefined || Date.parse(c.inicio) >= inicio) && (fim === undefined || Date.parse(c.inicio) <= fim))
+    .filter((c) => !busca || c.local.toLowerCase().includes(busca.toLowerCase()))
+    .sort((a, b) => direction * (Date.parse(a.inicio) - Date.parse(b.inicio) || a.id_consulta - b.id_consulta))
+  return {
+    status: 200,
+    data: {
+      itens: filtered.slice((pagina - 1) * limite, pagina * limite).map((c) => ({
+        id_consulta: c.id_consulta,
+        inicio: c.inicio,
+        fim: c.fim,
+        local: c.local,
+        iniciada_em: c.iniciada_em ?? null,
+        finalizada_em: c.finalizada_em ?? null,
+        pausa_acumulada_ms: c.pausa_acumulada_ms ?? 0,
+        extensao_minutos: c.extensao_minutos ?? 0,
+      })),
+      total: filtered.length,
+      pagina,
+      limite,
+      total_paginas: Math.max(1, Math.ceil(filtered.length / limite)),
+    },
+  }
+}
+
 export const patientRoutes: MockRoute[] = [
   { method: 'GET', pattern: /^\/pacientes?$/, handler: listPatients },
   { method: 'POST', pattern: /^\/pacientes?$|^\/paciente\/cadastrar$/, handler: createPatient },
   { method: 'GET', pattern: /^\/pacientes?\/([^/]+)$/, handler: getPatient },
+  { method: 'GET', pattern: /^\/pacientes?\/([^/]+)\/sessoes$/, handler: listSessions },
   { method: 'PATCH', pattern: /^\/pacientes?\/([^/]+)$/, handler: updatePatient },
   { method: 'DELETE', pattern: /^\/pacientes?\/([^/]+)$/, handler: deletePatient },
   { method: 'GET', pattern: /^\/pacientes?\/([^/]+)\/endereco$/, handler: getAddress },
