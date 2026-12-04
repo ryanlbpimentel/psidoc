@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, CalendarDays, Check, Clock, CloudOff, Plus, RefreshCw, TriangleAlert, CircleStop, Pause, Play } from 'lucide-react'
 import { normalizeError } from '@/core/http/errors'
-import { DURACAO_PADRAO_MIN, durationMin, expectedEnd, EXTENSAO_MIN, fmtTime, fmtWeekdayDate, isAlert, isExtended, remainingMs } from '@/features/agenda/lib/time'
+import { durationMin, expectedEnd, EXTENSAO_MIN, fmtDuration, fmtTime, fmtWeekdayDate, isAlert, isExtended, remainingMs } from '@/features/agenda/lib/time'
 import type { Sessao } from '@/features/agenda/types'
 import type { FinalizarSessaoInput } from '@/features/financeiro/types'
 import { StateCard } from '@/shared/components/StateCard'
@@ -153,7 +153,8 @@ function ActiveSession({ session, all, now, extendError, onSelect, onExtend, onF
   const alert = isAlert(session, now)
   const extended = isExtended(session)
   const duration = durationMin(session)
-  const added = duration - DURACAO_PADRAO_MIN
+  const initialDuration = Math.round((Date.parse(session.fim_agendado) - Date.parse(session.inicio_agendado)) / 60_000)
+  const added = duration - initialDuration
   const minutesLeft = Math.max(1, Math.ceil(remaining / 60_000))
   const paused = session.status_sessao === 'PAUSADA'
 
@@ -234,8 +235,8 @@ function ActiveSession({ session, all, now, extendError, onSelect, onExtend, onF
               ['Agendado para', fmtTime(session.inicio_agendado)],
               ['Término previsto', fmtTime(session.fim)],
               ['Tempo em pausa', `${Math.floor((session.pausa_acumulada_ms + (session.pausada_em ? Math.max(0, now - new Date(session.pausada_em).getTime()) : 0)) / 60_000)} min`],
-              ['Duração inicial', `${DURACAO_PADRAO_MIN} minutos`],
-              ['Duração total', `${duration} minutos`]
+              ['Duração inicial', fmtDuration(initialDuration)],
+              ['Duração total', fmtDuration(duration)]
             ].map(([label, value]) => (
               <div key={label} className="grid grid-cols-[minmax(0,1fr)_104px] items-center gap-3">
                 <dt className="text-muted">{label}</dt>

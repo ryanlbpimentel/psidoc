@@ -5,6 +5,7 @@ import {
     NotFoundException,
 } from '@nestjs/common'
 import { PrismaService } from '@common/prisma/prisma.service'
+import type { Prisma } from '@prisma/client'
 import { LembreteService } from './lembrete.service'
 import { AgendarConsultaDto } from './dto/agendar-consulta.dto'
 import { ConsultarAgendaDto } from './dto/consultar-agenda.dto'
@@ -15,7 +16,6 @@ import { projetarAgenda, type SessaoTemporal } from './sessao.util'
 import { FinalizarConsultaDto } from './dto/finalizar-consulta.dto'
 import { PagamentoService } from '../financeiro/pagamentos/pagamento.service'
 
-const DURACAO_SESSAO_MS = 60 * 60 * 1000
 const EXTENSAO_SESSAO_MS = 10 * 60 * 1000
 
 @Injectable()
@@ -50,13 +50,12 @@ export class ConsultaService {
         }
 
         const inicio = new Date(dto.inicio)
-        const fim = new Date(inicio.getTime() + DURACAO_SESSAO_MS)
+        const fim = new Date(inicio.getTime() + (dto.duracao_minutos ?? 60) * 60_000)
 
         const conflito = await this.prisma.consulta.findFirst({
             where: {
                 id_psicologo: idPsicologo,
-                inicio: { lt: fim },
-                fim: { gt: inicio },
+                AND: this.conflitoDeHorario(inicio, fim),
             },
         })
 
@@ -98,15 +97,40 @@ export class ConsultaService {
             this.validarForaDeAndamento(consulta)
             if (dto.valor_cobrado !== undefined && Number(consulta.valor_cobrado) !== dto.valor_cobrado && await tx.pagamento.findUnique({ where: { id_consulta: idConsulta } })) throw new ConflictException('Esta sessão já tem uma cobrança configurada. Altere o valor no Financeiro.')
             const inicio = new Date(dto.inicio)
-            const fim = new Date(inicio.getTime() + (consulta.fim.getTime() - consulta.inicio.getTime()))
+            const duracao = dto.duracao_minutos === undefined ? consulta.fim.getTime() - consulta.inicio.getTime() : dto.duracao_minutos * 60_000
+            const fim = new Date(inicio.getTime() + duracao)
             const conflito = await tx.consulta.findFirst({
-                where: { id_psicologo: idPsicologo, id_consulta: { not: idConsulta }, inicio: { lt: fim }, fim: { gt: inicio } },
+                where: { id_psicologo: idPsicologo, id_consulta: { not: idConsulta }, AND: this.conflitoDeHorario(inicio, fim) },
             })
             if (conflito) throw new ConflictException('Já existe uma consulta agendada neste horário.')
-            return tx.consulta.update({ where: { id_consulta: idConsulta }, data: { inicio, fim, valor_cobrado: dto.valor_cobrado ?? consulta.valor_cobrado }, include: { paciente: { select: { nome: true } } } })
+            return tx.consulta.update({
+                where: { id_consulta: idConsulta },
+                data: {
+                    inicio,
+                    fim,
+                    local: dto.local ?? consulta.local,
+                    valor_cobrado: dto.valor_cobrado ?? consulta.valor_cobrado,
+                },
+                include: { paciente: { select: { nome: true } } },
+            })
         })
         const lembrete = await this.lembretes.enviarAutomatico(idPsicologo, consulta.id_consulta)
         return { ...consulta, ...(lembrete ? { status_lembrete: lembrete.status_lembrete, lembrete_tentado_em: lembrete.lembrete_tentado_em, lembrete_enviado_em: lembrete.lembrete_enviado_em } : {}) }
+    }
+
+    private conflitoDeHorario(inicio?: Date, fim?: Date): Prisma.ConsultaWhereInput {
+        return {
+            OR: [
+                { status_sessao: { not: 'FINALIZADA' }, inicio: fim ? { lt: fim } : undefined, fim: inicio ? { gt: inicio } : undefined },
+                {
+                    status_sessao: 'FINALIZADA',
+                    AND: [
+                        fim ? { OR: [{ iniciada_em: { lt: fim } }, { iniciada_em: null, inicio: { lt: fim } }] } : {},
+                        inicio ? { OR: [{ finalizada_em: { gt: inicio } }, { finalizada_em: null, fim: { gt: inicio } }] } : {},
+                    ],
+                },
+            ],
+        }
     }
 
     private validarForaDeAndamento(consulta: { status_sessao: string }) {
@@ -134,17 +158,19 @@ export class ConsultaService {
         const ate = dto.data_fim ? new Date(dto.data_fim).getTime() : Infinity
         if (de > ate) throw new BadRequestException('A data inicial não pode ser posterior à data final.')
         const agendada = dto.referencia === 'AGENDADA'
+        const atendimento = dto.referencia === 'ATENDIMENTO'
         const consultas = await this.prisma.consulta.findMany({
             where: {
                 id_psicologo: idPsicologo,
                 inicio: agendada && dto.data_fim ? { lte: new Date(dto.data_fim) } : undefined,
                 fim: agendada && dto.data_inicio ? { gt: new Date(dto.data_inicio) } : undefined,
+                AND: atendimento ? this.conflitoDeHorario(dto.data_inicio ? new Date(dto.data_inicio) : undefined, dto.data_fim ? new Date(ate + 1) : undefined) : undefined,
             },
             orderBy: { inicio: 'asc' },
             include: { paciente: { select: { nome: true } } },
         })
         const projetadas = projetarAgenda(consultas, Date.now())
-        return agendada ? projetadas : projetadas.filter((c) => c.inicio_previsto.getTime() >= de && c.inicio_previsto.getTime() <= ate)
+        return agendada || atendimento ? projetadas : projetadas.filter((c) => c.inicio_previsto.getTime() >= de && c.inicio_previsto.getTime() <= ate)
     }
 
     enviarLembrete(idPsicologo: number, idConsulta: number, dto: EnviarLembreteDto) {

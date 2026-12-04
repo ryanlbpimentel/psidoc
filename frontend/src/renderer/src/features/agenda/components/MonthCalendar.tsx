@@ -2,7 +2,7 @@ import { useMemo, type ReactElement } from 'react'
 import { Plus } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { daySegments, type CalendarSlot } from '../lib/calendar'
-import { fmtTime, fmtYmdBr, fromYmd } from '../lib/time'
+import { appointmentInterval, fmtTime, fmtYmdBr, fromYmd } from '../lib/time'
 import type { Consulta } from '../types'
 
 export function MonthCalendar({
@@ -90,11 +90,11 @@ export function MonthCalendar({
                               ? 'bg-amber-100 text-amber-900'
                               : 'bg-brand-100 text-brand-900'
                       )}
-                      title={`${consulta.paciente.nome} · ${fmtTime(consulta.inicio_agendado)}–${fmtTime(consulta.fim_agendado)}`}
-                      aria-label={`Ver sessão de ${consulta.paciente.nome} em ${fmtYmdBr(day)} às ${fmtTime(consulta.inicio_agendado)}`}
+                      title={`${consulta.paciente.nome} · ${fmtTime(appointmentInterval(consulta).inicio)}–${fmtTime(appointmentInterval(consulta).fim)}`}
+                      aria-label={`Ver sessão de ${consulta.paciente.nome} em ${fmtYmdBr(day)} às ${fmtTime(appointmentInterval(consulta).inicio)}`}
                     >
                       <span className="text-center font-semibold whitespace-nowrap tabular-nums">
-                        {continuesBefore ? '↪' : fmtTime(consulta.inicio_agendado)}
+                        {continuesBefore ? '↪' : fmtTime(appointmentInterval(consulta).inicio)}
                       </span>
                       <span className="min-w-0 truncate">{consulta.paciente.nome}</span>
                     </button>

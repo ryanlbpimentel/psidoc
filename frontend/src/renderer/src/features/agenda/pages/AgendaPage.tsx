@@ -16,7 +16,7 @@ import { ChangeLocationDialog } from '../components/ChangeLocationDialog'
 import { AgendaCalendar } from '../components/AgendaCalendar'
 import { ConsultaDetailsDialog } from '../components/ConsultaDetailsDialog'
 import type { CalendarMode, CalendarSlot } from '../lib/calendar'
-import { addDays, dayKey, endOfDayIso, fmtDateBr, fmtDayHeader, fmtPeriod, fmtRange, fmtYmdBr, groupByDay, startOfDayIso, toYmd, todayYmd } from '../lib/time'
+import { addDays, appointmentInterval, dayKey, endOfDayIso, fmtDateBr, fmtDayHeader, fmtPeriod, fmtRange, fmtYmdBr, groupByDay, startOfDayIso, toYmd, todayYmd } from '../lib/time'
 import { consultaService } from '../services/consulta.service'
 import { normalizeError } from '@/core/http/errors'
 import type { Consulta } from '../types'
@@ -57,7 +57,7 @@ export function AgendaPage(): ReactElement {
     let cancelled = false
     setStatus('loading')
     consultaService
-      .list({ from: startOfDayIso(applied.from), to: endOfDayIso(applied.to), referencia: 'AGENDADA' })
+      .list({ from: startOfDayIso(applied.from), to: endOfDayIso(applied.to), referencia: 'ATENDIMENTO' })
       .then((result) => {
         if (cancelled) return
         setItems([...result].sort((a, b) => a.inicio.localeCompare(b.inicio)))
@@ -118,7 +118,7 @@ export function AgendaPage(): ReactElement {
   }
 
   const today = toYmd(new Date(now))
-  const orderedItems = [...items].sort((a, b) => a.inicio_agendado.localeCompare(b.inicio_agendado))
+  const orderedItems = [...items].sort((a, b) => appointmentInterval(a).inicio.localeCompare(appointmentInterval(b).inicio))
   const sections = [
     { label: 'Em aberto', items: orderedItems.filter((item) => item.status_sessao !== 'FINALIZADA') },
     { label: 'Finalizadas', items: orderedItems.filter((item) => item.status_sessao === 'FINALIZADA') }
@@ -215,7 +215,7 @@ export function AgendaPage(): ReactElement {
                   </h2>
                   {section.items.length === 0 ? (
                     <p className="text-body text-muted">Nenhuma sessão {section.label === 'Finalizadas' ? 'finalizada' : 'em aberto'} neste período.</p>
-                  ) : groupByDay(section.items, 'AGENDADA').map((group) => (
+                  ) : groupByDay(section.items, 'ATENDIMENTO').map((group) => (
                     <div key={group.key}>
                       <h3 className="mb-2 text-caption font-medium text-muted">{fmtDayHeader(group.key)}</h3>
                       <ul className="space-y-2.5">

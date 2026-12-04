@@ -52,6 +52,35 @@ export const dayKey = (iso: string) => toYmd(new Date(iso))
 export const addMinutesIso = (iso: string, minutes: number) => new Date(new Date(iso).getTime() + minutes * MIN).toISOString()
 
 export const durationMin = (c: Consulta) => Math.round(c.duracao_ativa_ms / MIN)
+export function appointmentInterval(c: Consulta): { inicio: string; fim: string } {
+  return {
+    inicio: c.status_sessao === 'FINALIZADA' ? c.iniciada_em ?? c.inicio_agendado : c.inicio_agendado,
+    fim: c.status_sessao === 'FINALIZADA' ? c.finalizada_em ?? c.fim_agendado : c.fim_agendado
+  }
+}
+export function fmtActualDuration(c: Consulta): string {
+  if (!c.iniciada_em || !c.finalizada_em) return 'Duração não registrada'
+  const seconds = Math.max(0, Math.round((Date.parse(c.finalizada_em) - Date.parse(c.iniciada_em) - c.pausa_acumulada_ms) / 1000))
+  if (seconds < 60) return `${seconds} s`
+  const minutes = Math.floor(seconds / 60)
+  return seconds % 60 === 0 ? fmtDuration(minutes) : `${fmtDuration(minutes)} ${seconds % 60} s`
+}
+export function fmtDuration(minutes: number): string {
+  const hours = Math.floor(minutes / 60)
+  const remainder = minutes % 60
+  if (hours === 0) return `${remainder} min`
+  return remainder === 0 ? `${hours} h` : `${hours} h ${remainder} min`
+}
+export function parseDuration(hours: string, minutes: string): number | null {
+  if (!/^\d+$/.test(hours) || !/^\d+$/.test(minutes)) return null
+  const total = Number(hours) * 60 + Number(minutes)
+  return Number(hours) <= 10 && Number(minutes) <= 59 && total >= 1 ? total : null
+}
+export function limitDurationInput(value: string, max: number): string {
+  if (value === '') return ''
+  const number = Number(value)
+  return Number.isFinite(number) ? String(Math.min(max, Math.max(0, Math.trunc(number)))) : ''
+}
 export const isExtended = (c: Consulta) => c.extensao_minutos > 0
 export const remainingMs = (c: Consulta, now: number) => {
   if (!c.iniciada_em) return c.duracao_ativa_ms
@@ -78,7 +107,8 @@ export function projectAgenda(items: Consulta[], sessions: Consulta[], now: numb
 
 export function fmtCountdown(ms: number) {
   const total = Math.max(0, Math.ceil(ms / 1000))
-  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`
+  const seconds = `${pad(Math.floor(total / 60) % 60)}:${pad(total % 60)}`
+  return total >= 3600 ? `${pad(Math.floor(total / 3600))}:${seconds}` : seconds
 }
 
 /** "29 a 30 de outubro de 2026" · "29 de outubro de 2026" · "29 de outubro a 2 de novembro de 2026". */
@@ -93,10 +123,10 @@ export function fmtPeriod(from: string, to: string) {
 
 export const firstNames = (name: string, count = 2) => name.trim().split(/\s+/).slice(0, count).join(' ')
 
-export function groupByDay(items: Consulta[], referencia: 'PREVISTA' | 'AGENDADA' = 'PREVISTA') {
+export function groupByDay(items: Consulta[], referencia: 'PREVISTA' | 'AGENDADA' | 'ATENDIMENTO' = 'PREVISTA') {
   const groups: { key: string; items: Consulta[] }[] = []
   for (const item of items) {
-    const key = dayKey(referencia === 'AGENDADA' ? item.inicio_agendado : item.inicio)
+    const key = dayKey(referencia === 'AGENDADA' ? item.inicio_agendado : referencia === 'ATENDIMENTO' ? appointmentInterval(item).inicio : item.inicio)
     const last = groups[groups.length - 1]
     if (last?.key === key) last.items.push(item)
     else groups.push({ key, items: [item] })

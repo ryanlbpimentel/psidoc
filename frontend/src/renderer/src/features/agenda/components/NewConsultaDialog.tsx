@@ -15,7 +15,7 @@ import type { PacotePaciente } from '@/features/financeiro/types'
 import { consultaSchema, type ConsultaValues } from '../schemas'
 import { consultaService } from '../services/consulta.service'
 import { describeConflict, type ConflictInfo } from '../lib/conflict'
-import { addMinutesIso, combineToIso, DURACAO_PADRAO_MIN, fmtTime } from '../lib/time'
+import { addMinutesIso, combineToIso, fmtDateBr, fmtDuration, fmtTime, limitDurationInput, parseDuration } from '../lib/time'
 import type { Consulta } from '../types'
 import { PatientCombobox } from './PatientCombobox'
 
@@ -37,12 +37,12 @@ export function NewConsultaDialog({ open, defaultDate, defaultTime = '', onClose
     formState: { errors, isSubmitting }
   } = useForm<ConsultaValues>({
     resolver: zodResolver(consultaSchema),
-    defaultValues: { paciente: null, data: defaultDate, hora: defaultTime, local: '', valor: 'R$ 200,00' }
+    defaultValues: { paciente: null, data: defaultDate, hora: defaultTime, local: '', valor: 'R$ 200,00', duracao_horas: '1', duracao_minutos: '0' }
   })
 
   useEffect(() => {
     if (open) {
-      reset({ paciente: null, data: defaultDate, hora: defaultTime, local: '', valor: 'R$ 200,00' })
+      reset({ paciente: null, data: defaultDate, hora: defaultTime, local: '', valor: 'R$ 200,00', duracao_horas: '1', duracao_minutos: '0' })
       setConflict(null)
       setServerError(null)
       setPacotes([])
@@ -50,7 +50,7 @@ export function NewConsultaDialog({ open, defaultDate, defaultTime = '', onClose
     }
   }, [open, defaultDate, defaultTime, reset])
 
-  const [data, hora] = watch(['data', 'hora'])
+  const [data, hora, hours, minutes] = watch(['data', 'hora', 'duracao_horas', 'duracao_minutos'])
   const pacienteId = watch('paciente')?.id
   useEffect(() => {
     if (!open || !pacienteId) return
@@ -62,7 +62,9 @@ export function NewConsultaDialog({ open, defaultDate, defaultTime = '', onClose
     }).catch(() => { if (!cancelled) setPacotes([]) })
     return () => { cancelled = true }
   }, [open, pacienteId])
-  const endLabel = data && hora ? fmtTime(addMinutesIso(combineToIso(data, hora), DURACAO_PADRAO_MIN)) : null
+  const duration = parseDuration(hours, minutes)
+  const end = data && hora && duration !== null ? addMinutesIso(combineToIso(data, hora), duration) : null
+  const endLabel = end ? `${fmtDateBr(end)} às ${fmtTime(end)}` : null
   const hasErrors = Object.keys(errors).length > 0
 
   const onSubmit = handleSubmit(async (values) => {
@@ -71,12 +73,12 @@ export function NewConsultaDialog({ open, defaultDate, defaultTime = '', onClose
     if (!values.paciente) return
     const inicio = combineToIso(values.data, values.hora)
     try {
-      const created = await consultaService.schedule({ pacienteId: values.paciente.id, inicio, local: values.local.trim(), pacoteId: pacoteId || undefined, valor: parseMoney(values.valor) })
+      const created = await consultaService.schedule({ pacienteId: values.paciente.id, inicio, local: values.local.trim(), duracaoMinutos: Number(values.duracao_horas) * 60 + Number(values.duracao_minutos), pacoteId: pacoteId || undefined, valor: parseMoney(values.valor) })
       onCreated({ ...created, paciente: { nome: values.paciente.nome } })
       onClose()
     } catch (error) {
       const err = normalizeError(error)
-      if (err.status === 409) setConflict(await describeConflict(inicio, err.message))
+      if (err.status === 409) setConflict(await describeConflict(inicio, err.message, Number(values.duracao_horas) * 60 + Number(values.duracao_minutos)))
       else setServerError(err.message)
     }
   })
@@ -94,7 +96,7 @@ export function NewConsultaDialog({ open, defaultDate, defaultTime = '', onClose
           <X className="size-4" />
         </button>
       </div>
-      <p className="mt-4 text-body text-muted">Informe o paciente, o início e o local do atendimento.</p>
+      <p className="mt-4 text-body text-muted">Informe o paciente, o início, a duração e o local do atendimento.</p>
       <p className="mt-0.5 text-caption text-muted">* Campos obrigatórios</p>
 
       <form onSubmit={onSubmit} noValidate className="mt-3 space-y-4">
@@ -108,11 +110,18 @@ export function NewConsultaDialog({ open, defaultDate, defaultTime = '', onClose
           <PickerField label="Data de início *" type="date" error={errors.data?.message} {...register('data')} />
           <PickerField label="Hora de início *" type="time" error={errors.hora?.message} {...register('hora')} />
         </div>
+        <fieldset>
+          <legend className="mb-2 text-body font-medium text-ink">Duração da sessão *</legend>
+          <div className="grid grid-cols-2 gap-3">
+            <Controller control={control} name="duracao_horas" render={({ field }) => <TextField label="Horas" type="number" min={0} max={10} step={1} error={errors.duracao_horas?.message} {...field} onChange={(event) => field.onChange(limitDurationInput(event.target.value, 10))} />} />
+            <Controller control={control} name="duracao_minutos" render={({ field }) => <TextField label="Minutos" type="number" min={0} max={59} step={1} error={errors.duracao_minutos?.message} {...field} onChange={(event) => field.onChange(limitDurationInput(event.target.value, 59))} />} />
+          </div>
+        </fieldset>
         <TextField label="Local *" placeholder="Informe o local" trailing={<MapPin className="size-4 text-ink" aria-hidden />} error={errors.local?.message} {...register('local')} />
         {!pacoteId && <Controller control={control} name="valor" render={({ field }) => <TextField label="Valor da sessão (R$) *" inputMode="numeric" value={field.value} onChange={(event) => field.onChange(maskMoney(event.target.value))} onBlur={field.onBlur} ref={field.ref} error={errors.valor?.message} />} />}
 
         <Notice tone="info" icon={Clock} className="bg-brand-100/60 text-slate-600">
-          <p className="font-semibold text-brand-900">Duração inicial: {DURACAO_PADRAO_MIN} minutos</p>
+          <p className="font-semibold text-brand-900">Duração: {duration === null ? 'Informe horas e minutos' : fmtDuration(duration)}</p>
           <p>{endLabel ? `Término previsto: ${endLabel} · calculado a partir do início` : 'Informe o início para calcular o término.'}</p>
         </Notice>
 

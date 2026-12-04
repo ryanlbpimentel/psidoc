@@ -1,5 +1,5 @@
 import type { Consulta } from '../types'
-import { addDays, fromYmd, toYmd } from './time'
+import { addDays, appointmentInterval, fromYmd, toYmd } from './time'
 
 export type CalendarMode = 'SEMANA' | 'MES'
 export interface CalendarSlot {
@@ -7,6 +7,7 @@ export interface CalendarSlot {
   time: string
 }
 export const HOUR_HEIGHT = 72
+export const MIN_SESSION_HEIGHT = 64
 export const SESSION_STATUS_LABEL: Record<Consulta['status_sessao'], string> = {
   AGENDADA: 'Agendada',
   EM_ANDAMENTO: 'Em andamento',
@@ -49,6 +50,10 @@ export interface CalendarSegment {
   continuesAfter: boolean
 }
 
+export function calendarSegmentHeight(segment: Pick<CalendarSegment, 'start' | 'end'>): number {
+  return Math.max(((segment.end - segment.start) / 60) * HOUR_HEIGHT - 2, MIN_SESSION_HEIGHT)
+}
+
 /** Segmentos em minutos do relógio local, com fim exclusivo e colunas para sobreposição. */
 export function daySegments(items: Consulta[], date: string): CalendarSegment[] {
   const dayStart = fromYmd(date).getTime()
@@ -59,8 +64,9 @@ export function daySegments(items: Consulta[], date: string): CalendarSegment[] 
   }
   const segments = items
     .flatMap<CalendarSegment>((consulta) => {
-      const start = Date.parse(consulta.inicio_agendado)
-      const end = Date.parse(consulta.fim_agendado)
+      const interval = appointmentInterval(consulta)
+      const start = Date.parse(interval.inicio)
+      const end = Date.parse(interval.fim)
       if (
         !Number.isFinite(start) ||
         !Number.isFinite(end) ||
@@ -91,6 +97,7 @@ export function daySegments(items: Consulta[], date: string): CalendarSegment[] 
     for (const segment of group) segment.columns = columnEnds.length
   }
   for (const segment of segments) {
+    const visualEnd = segment.start + ((calendarSegmentHeight(segment) + 2) / HOUR_HEIGHT) * 60
     if (segment.start >= groupEnd) {
       finish()
       group = []
@@ -98,8 +105,8 @@ export function daySegments(items: Consulta[], date: string): CalendarSegment[] 
     }
     const available = columnEnds.findIndex((end) => end <= segment.start)
     segment.column = available < 0 ? columnEnds.length : available
-    columnEnds[segment.column] = segment.end
-    groupEnd = group.length ? Math.max(groupEnd, segment.end) : segment.end
+    columnEnds[segment.column] = visualEnd
+    groupEnd = group.length ? Math.max(groupEnd, visualEnd) : visualEnd
     group.push(segment)
   }
   finish()

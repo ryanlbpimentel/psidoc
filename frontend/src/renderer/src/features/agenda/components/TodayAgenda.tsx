@@ -48,7 +48,7 @@ export function TodayAgenda({
   useEffect(() => {
     const controller = new AbortController()
     consultaService
-      .list({ from, to, referencia: 'AGENDADA' }, controller.signal)
+      .list({ from, to, referencia: 'ATENDIMENTO' }, controller.signal)
       .then((items) => {
         if (!controller.signal.aborted) setResult({ key, items })
       })

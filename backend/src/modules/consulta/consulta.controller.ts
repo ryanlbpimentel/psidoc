@@ -36,7 +36,7 @@ export class ConsultaController {
     constructor(private readonly consultaService: ConsultaService) { }
 
     @Post('agendar')
-    @ApiOperation({ summary: 'Agenda uma consulta de 1 hora para um paciente do psicólogo' })
+    @ApiOperation({ summary: 'Agenda uma consulta com duração informada para um paciente do psicólogo' })
     @ApiResponse({ status: HttpStatus.CREATED, description: 'Consulta agendada com sucesso.' })
     @ApiResponse({ status: HttpStatus.BAD_REQUEST, description: 'Dados de validação inválidos.' })
     @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'Paciente não encontrado.' })
@@ -130,7 +130,7 @@ export class ConsultaController {
     }
 
     @Patch(':id/remarcar')
-    @ApiOperation({ summary: 'Altera a data e o horário de uma consulta fora de andamento' })
+    @ApiOperation({ summary: 'Altera data, horário, duração e local de uma consulta ainda não iniciada' })
     remarcarConsulta(@CurrentUser() usuario: JwtPayload, @Param('id', ParseIntPipe) id: number, @Body() dto: AlterarConsultaDto) {
         return this.consultaService.remarcarConsulta(usuario.id_usuario, id, dto)
     }

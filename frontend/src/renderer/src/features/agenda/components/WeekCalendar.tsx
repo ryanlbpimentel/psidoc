@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type ReactElement } from 'react'
 import { cn } from '@/shared/lib/cn'
-import { daySegments, HOUR_HEIGHT, SESSION_STATUS_LABEL, type CalendarSlot } from '../lib/calendar'
-import { fmtTime, fmtYmdBr, fromYmd, toYmd } from '../lib/time'
+import { calendarSegmentHeight, daySegments, HOUR_HEIGHT, SESSION_STATUS_LABEL, type CalendarSlot } from '../lib/calendar'
+import { appointmentInterval, fmtTime, fmtYmdBr, fromYmd, toYmd } from '../lib/time'
 import type { Consulta } from '../types'
 
 interface WeekCalendarProps {
@@ -111,26 +111,22 @@ export function WeekCalendar({
                   )}
                   style={{
                     top: (segment.start / 60) * HOUR_HEIGHT,
-                    height: Math.max(((segment.end - segment.start) / 60) * HOUR_HEIGHT - 2, 3),
+                    height: calendarSegmentHeight(segment),
                     left: `calc(${(segment.column / segment.columns) * 100}% + 2px)`,
                     width: `calc(${100 / segment.columns}% - 4px)`
                   }}
-                  title={`${segment.consulta.paciente.nome} · ${fmtTime(segment.consulta.inicio_agendado)}–${fmtTime(segment.consulta.fim_agendado)} · ${segment.consulta.local} · ${SESSION_STATUS_LABEL[segment.consulta.status_sessao]}`}
-                  aria-label={`Ver sessão de ${segment.consulta.paciente.nome}, ${fmtTime(segment.consulta.inicio_agendado)} às ${fmtTime(segment.consulta.fim_agendado)}, ${SESSION_STATUS_LABEL[segment.consulta.status_sessao]}`}
+                  title={`${segment.consulta.paciente.nome} · ${fmtTime(appointmentInterval(segment.consulta).inicio)}–${fmtTime(appointmentInterval(segment.consulta).fim)} · ${segment.consulta.local} · ${SESSION_STATUS_LABEL[segment.consulta.status_sessao]}`}
+                  aria-label={`Ver sessão de ${segment.consulta.paciente.nome}, ${fmtTime(appointmentInterval(segment.consulta).inicio)} às ${fmtTime(appointmentInterval(segment.consulta).fim)}, ${SESSION_STATUS_LABEL[segment.consulta.status_sessao]}`}
                 >
                   <p className="truncate text-caption font-bold">
                     {segment.consulta.paciente.nome}
                   </p>
                   <p className="truncate text-[11px] tabular-nums">
                     {segment.continuesBefore ? 'Continuação · ' : ''}
-                    {fmtTime(segment.consulta.inicio_agendado)}–
-                    {fmtTime(segment.consulta.fim_agendado)}
+                    {fmtTime(appointmentInterval(segment.consulta).inicio)}–
+                    {fmtTime(appointmentInterval(segment.consulta).fim)}
                   </p>
-                  {segment.end - segment.start >= 50 && (
-                    <p className="truncate text-[11px]">
-                      {SESSION_STATUS_LABEL[segment.consulta.status_sessao]}
-                    </p>
-                  )}
+                  <p className="truncate text-[11px]">{SESSION_STATUS_LABEL[segment.consulta.status_sessao]}</p>
                 </button>
               ))}
               {day === today && (

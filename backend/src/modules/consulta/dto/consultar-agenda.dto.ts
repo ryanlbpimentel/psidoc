@@ -2,10 +2,10 @@ import { ApiPropertyOptional } from '@nestjs/swagger'
 import { IsDateString, IsIn, IsOptional } from 'class-validator'
 
 export class ConsultarAgendaDto {
-    @ApiPropertyOptional({ description: 'Horário usado no período: previsto ao vivo ou agendado no calendário', enum: ['PREVISTA', 'AGENDADA'], default: 'PREVISTA' })
+    @ApiPropertyOptional({ description: 'Referência do período: previsão ao vivo, agendamento original ou atendimento (horários reais nas finalizadas)', enum: ['PREVISTA', 'AGENDADA', 'ATENDIMENTO'], default: 'PREVISTA' })
     @IsOptional()
-    @IsIn(['PREVISTA', 'AGENDADA'])
-    referencia: 'PREVISTA' | 'AGENDADA' = 'PREVISTA'
+    @IsIn(['PREVISTA', 'AGENDADA', 'ATENDIMENTO'])
+    referencia: 'PREVISTA' | 'AGENDADA' | 'ATENDIMENTO' = 'PREVISTA'
 
     @ApiPropertyOptional({
         description: 'Início do período, inclusive (ISO 8601)',

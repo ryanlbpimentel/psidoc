@@ -68,6 +68,20 @@ function findMine(req: MockRequest, rawId: string) {
   return found
 }
 
+function durationMs(value: unknown, fallback: number): number {
+  if (value === undefined) return fallback
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 659) {
+    throw new MockHttpError(400, 'Informe uma duração inteira entre um minuto e 10 horas e 59 minutos.')
+  }
+  return value * 60_000
+}
+
+function overlaps(c: DbConsulta, start: number, end: number): boolean {
+  const inicio = c.status_sessao === 'FINALIZADA' ? c.iniciada_em ?? c.inicio : c.inicio
+  const fim = c.status_sessao === 'FINALIZADA' ? c.finalizada_em ?? c.fim : c.fim
+  return ms(inicio) < end && ms(fim) > start
+}
+
 function schedule(req: MockRequest): MockResult {
   const me = owner(req)
   const { id_paciente, inicio, local, id_pacote_paciente, valor_cobrado } = req.body ?? {}
@@ -78,7 +92,7 @@ function schedule(req: MockRequest): MockResult {
   if (!readPatients().some((p) => p.id === String(id_paciente))) throw new MockHttpError(404, 'Paciente não encontrado.')
 
   const start = ms(inicio)
-  const end = start + DURACAO_SESSAO_MS
+  const end = start + durationMs(req.body?.duracao_minutos, DURACAO_SESSAO_MS)
   const all = readConsultas()
   if (id_pacote_paciente) {
     const atribuicao = readPacotesPaciente().find((item) => String(item.id_pacote_paciente) === String(id_pacote_paciente) && item.id_paciente === String(id_paciente))
@@ -86,7 +100,7 @@ function schedule(req: MockRequest): MockResult {
     if (!atribuicao || !pacote) throw new MockHttpError(404, 'Pacote atribuído ao paciente não encontrado.')
     if (all.filter((item) => item.id_pacote_paciente === String(id_pacote_paciente)).length >= pacote.quantidade_sessoes) throw new MockHttpError(409, 'Todas as sessões deste pacote já foram agendadas.')
   }
-  if (all.some((c) => mine(c, me) && ms(c.inicio) < end && ms(c.fim) > start))
+  if (all.some((c) => mine(c, me) && overlaps(c, start, end)))
     throw new MockHttpError(409, 'Já existe uma consulta agendada neste horário.')
 
   const created: DbConsulta = {
@@ -106,13 +120,13 @@ function list(req: MockRequest): MockResult {
   const referencia = req.query.referencia ?? 'PREVISTA'
   const from = req.query.data_inicio ? ms(req.query.data_inicio) : -Infinity
   const to = req.query.data_fim ? ms(req.query.data_fim) : Infinity
-  if (!['PREVISTA', 'AGENDADA'].includes(referencia) || Number.isNaN(from) || Number.isNaN(to) || from > to) throw new MockHttpError(400, 'Período ou referência inválidos.')
+  if (!['PREVISTA', 'AGENDADA', 'ATENDIMENTO'].includes(referencia) || Number.isNaN(from) || Number.isNaN(to) || from > to) throw new MockHttpError(400, 'Período ou referência inválidos.')
   const all = readConsultas()
   let changed = false
   for (const c of all) if (mine(c, me) && automaticReminder(c)) changed = true
   if (changed) writeConsultas(all)
   const items = project(all.filter((c) => mine(c, me)))
-    .filter((c) => referencia === 'AGENDADA' ? ms(c.inicio) <= to && ms(c.fim) > from : ms(c.inicio_previsto) >= from && ms(c.inicio_previsto) <= to)
+    .filter((c) => referencia === 'AGENDADA' ? ms(c.inicio) <= to && ms(c.fim) > from : referencia === 'ATENDIMENTO' ? overlaps(c, from, to + 1) : ms(c.inicio_previsto) >= from && ms(c.inicio_previsto) <= to)
   return { status: 200, data: items }
 }
 
@@ -182,11 +196,19 @@ function reschedule(req: MockRequest, [id]: string[]): MockResult {
   editable(target)
   const inicio = new Date(req.body?.inicio)
   if (Number.isNaN(inicio.getTime())) throw new MockHttpError(400, 'Informe uma data válida.')
-  const fim = new Date(inicio.getTime() + ms(target.fim) - ms(target.inicio))
+  const fim = new Date(inicio.getTime() + durationMs(req.body?.duracao_minutos, ms(target.fim) - ms(target.inicio)))
+  const local: unknown = req.body?.local
+  if (local !== undefined && (typeof local !== 'string' || !local.trim() || local.trim().length > 255)) throw new MockHttpError(400, 'Informe um local de até 255 caracteres.')
   if (req.body?.valor_cobrado !== undefined && req.body.valor_cobrado !== (target.valor_cobrado ?? 200) && pagamentoOf(target).parcelas?.length) throw new MockHttpError(409, 'Esta sessão já tem uma cobrança configurada. Altere o valor no Financeiro.')
   const all = readConsultas()
-  if (all.some((item) => item.id_consulta !== target.id_consulta && mine(item, owner(req)) && ms(item.inicio) < fim.getTime() && ms(item.fim) > inicio.getTime())) throw new MockHttpError(409, 'Já existe uma consulta agendada neste horário.')
-  const updated = { ...target, inicio: inicio.toISOString(), fim: fim.toISOString(), valor_cobrado: Number(req.body?.valor_cobrado ?? target.valor_cobrado ?? 200) }
+  if (all.some((item) => item.id_consulta !== target.id_consulta && mine(item, owner(req)) && overlaps(item, inicio.getTime(), fim.getTime()))) throw new MockHttpError(409, 'Já existe uma consulta agendada neste horário.')
+  const updated = {
+    ...target,
+    inicio: inicio.toISOString(),
+    fim: fim.toISOString(),
+    local: typeof local === 'string' ? local.trim() : target.local,
+    valor_cobrado: Number(req.body?.valor_cobrado ?? target.valor_cobrado ?? 200)
+  }
   automaticReminder(updated)
   writeConsultas(all.map((item) => item.id_consulta === target.id_consulta ? updated : item))
   return { status: 200, data: withPatient(updated) }

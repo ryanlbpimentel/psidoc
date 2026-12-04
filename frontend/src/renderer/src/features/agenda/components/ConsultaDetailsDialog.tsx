@@ -5,7 +5,7 @@ import { Button } from '@/shared/components/ui/Button'
 import { Modal } from '@/shared/components/ui/Modal'
 import { formatBRL } from '@/shared/lib/format'
 import { SESSION_STATUS_LABEL } from '../lib/calendar'
-import { fmtDateBr, fmtTime, isOngoing } from '../lib/time'
+import { appointmentInterval, fmtActualDuration, fmtDateBr, fmtTime, isOngoing } from '../lib/time'
 import type { Consulta } from '../types'
 
 interface ConsultaDetailsDialogProps {
@@ -35,6 +35,7 @@ export function ConsultaDetailsDialog({
 }: ConsultaDetailsDialogProps): ReactElement {
   const ongoing = isOngoing(consulta)
   const canChange = consulta.status_sessao === 'AGENDADA'
+  const interval = appointmentInterval(consulta)
   const reminderProblem =
     consulta.status_lembrete === 'FALHOU' ||
     (consulta.status_lembrete === 'ENVIANDO' &&
@@ -67,6 +68,11 @@ export function ConsultaDetailsDialog({
         </button>
       </div>
       <dl className="mt-5 space-y-4 text-body">
+        {consulta.status_sessao === 'FINALIZADA' && <div>
+          <dt className="text-caption text-muted">Atendimento realizado</dt>
+          <dd className="mt-1 font-semibold text-ink">{fmtDateBr(interval.inicio)} · {fmtTime(interval.inicio)} até {fmtTime(interval.fim)}{fmtDateBr(interval.inicio) !== fmtDateBr(interval.fim) ? ` de ${fmtDateBr(interval.fim)}` : ''}</dd>
+          <dd className="mt-1 text-caption text-muted">{fmtActualDuration(consulta)} de atendimento, sem pausas</dd>
+        </div>}
         <div>
           <dt className="flex items-center gap-2 text-caption text-muted">
             <CalendarDays className="size-4" aria-hidden /> Horário agendado
@@ -137,7 +143,7 @@ export function ConsultaDetailsDialog({
             <Pencil className="size-4" aria-hidden /> Alterar sessão
           </Button>
         )}
-        {(canChange || consulta.status_sessao === 'FINALIZADA') && (
+        {consulta.status_sessao === 'FINALIZADA' && (
           <Button variant="outline" size="sm" onClick={() => onChangeLocation(consulta)}>
             <MapPin className="size-4" aria-hidden /> Alterar local
           </Button>

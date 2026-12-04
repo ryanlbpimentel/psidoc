@@ -44,7 +44,7 @@ export function AgendaCalendar({
     const controller = new AbortController()
     consultaService
       .list(
-        { from: startOfDayIso(from), to: endOfDayIso(to), referencia: 'AGENDADA' },
+        { from: startOfDayIso(from), to: endOfDayIso(to), referencia: 'ATENDIMENTO' },
         controller.signal
       )
       .then((items) => {

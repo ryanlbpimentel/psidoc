@@ -2,7 +2,7 @@
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
 import { SESSION_STATUS_LABEL } from '../lib/calendar'
-import { fmtTime } from '../lib/time'
+import { appointmentInterval, fmtActualDuration, fmtTime } from '../lib/time'
 import type { Consulta } from '../types'
 
 interface ConsultaRowProps {
@@ -12,6 +12,7 @@ interface ConsultaRowProps {
 }
 
 export function ConsultaRow({ consulta, highlighted, onSelect }: ConsultaRowProps): ReactElement {
+  const interval = appointmentInterval(consulta)
   return (
     <li>
       <button
@@ -24,7 +25,8 @@ export function ConsultaRow({ consulta, highlighted, onSelect }: ConsultaRowProp
         )}
       >
         <span className="text-center text-body font-semibold whitespace-nowrap text-brand-700 tabular-nums">
-          {fmtTime(consulta.inicio_agendado)} – {fmtTime(consulta.fim_agendado)}
+          <span className="block">{fmtTime(interval.inicio)} – {fmtTime(interval.fim)}</span>
+          {consulta.status_sessao === 'FINALIZADA' && <span className="mt-1 block whitespace-normal text-caption font-normal leading-tight text-muted">Realizado · {fmtActualDuration(consulta)}</span>}
         </span>
         <span className="min-w-0 text-left">
           <span className="block truncate text-body font-semibold text-ink">

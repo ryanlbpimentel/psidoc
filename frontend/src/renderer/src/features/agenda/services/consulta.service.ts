@@ -55,17 +55,18 @@ const apiId = (id: string) => (/^\d+$/.test(id) ? Number(id) : id)
 
 export const consultaService = {
   /** GET /consulta?data_inicio&data_fim — sem período o back devolve TODAS, por isso sempre enviamos um. */
-  async list(period: { from: string; to: string; referencia?: 'PREVISTA' | 'AGENDADA' }, signal?: AbortSignal): Promise<Consulta[]> {
+  async list(period: { from: string; to: string; referencia?: 'PREVISTA' | 'AGENDADA' | 'ATENDIMENTO' }, signal?: AbortSignal): Promise<Consulta[]> {
     const { data } = await api.get<RawConsulta[]>('/consulta', { params: { data_inicio: period.from, data_fim: period.to, referencia: period.referencia }, signal })
     return data.map(map)
   },
 
-  /** POST /consulta/agendar — duração fixa de 1h no back; 409 se houver conflito de horário. */
-  async schedule(input: { pacienteId: string; inicio: string; local: string; pacoteId?: string; valor: number }): Promise<Consulta> {
+  /** POST /consulta/agendar — duração informada na Agenda; 409 se houver conflito de horário. */
+  async schedule(input: { pacienteId: string; inicio: string; local: string; duracaoMinutos: number; pacoteId?: string; valor: number }): Promise<Consulta> {
     const { data } = await api.post<RawConsulta>('/consulta/agendar', {
       id_paciente: apiId(input.pacienteId),
       id_pacote_paciente: input.pacoteId ? apiId(input.pacoteId) : undefined,
       valor_cobrado: input.valor,
+      duracao_minutos: input.duracaoMinutos,
       inicio: input.inicio,
       local: input.local
     }, { timeout: 30_000 })
@@ -99,8 +100,13 @@ export const consultaService = {
     return map(data)
   },
 
-  async reschedule(id: string, inicio: string, valor_cobrado?: number): Promise<Consulta> {
-    const { data } = await api.patch<RawConsulta>(`/consulta/${id}/remarcar`, { inicio, valor_cobrado }, { timeout: 30_000 })
+  async reschedule(id: string, input: { inicio: string; local: string; duracao_minutos: number; valor_cobrado?: number }): Promise<Consulta> {
+    const { data } = await api.patch<RawConsulta>(`/consulta/${id}/remarcar`, {
+      inicio: input.inicio,
+      local: input.local,
+      duracao_minutos: input.duracao_minutos,
+      valor_cobrado: input.valor_cobrado
+    }, { timeout: 30_000 })
     return map(data)
   },
 

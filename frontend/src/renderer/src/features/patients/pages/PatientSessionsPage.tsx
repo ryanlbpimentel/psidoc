@@ -172,7 +172,7 @@ function SessionEntry({ session }: { session: PatientSession }): ReactElement {
           <div><dt className="text-caption text-muted">Fim do atendimento</dt><dd className="mt-1 font-medium text-ink">{session.finalizada_em ? formatDateTimeBr(session.finalizada_em) : 'Não registrado'}</dd></div>
           <div><dt className="text-caption text-muted">Tempo de atendimento, sem pausas</dt><dd className="mt-1 font-medium text-ink">{activeMs === null ? 'Não registrado' : `${Math.round(activeMs / 60_000)} minutos`}</dd></div>
           <div><dt className="text-caption text-muted">Pausas acumuladas</dt><dd className="mt-1 font-medium text-ink">{Math.round(session.pausa_acumulada_ms / 60_000)} minutos</dd></div>
-          {session.extensao_minutos > 0 && <div><dt className="text-caption text-muted">Extensão da sessão</dt><dd className="mt-1 font-medium text-ink">{session.extensao_minutos} minutos</dd></div>}
+          {session.extensao_minutos !== 0 && <div><dt className="text-caption text-muted">{session.extensao_minutos > 0 ? 'Extensão da sessão' : 'Redução da duração'}</dt><dd className="mt-1 font-medium text-ink">{Math.abs(session.extensao_minutos)} minutos</dd></div>}
         </dl>
       </details>
     </li>
