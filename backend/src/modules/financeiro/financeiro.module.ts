@@ -14,4 +14,4 @@ import { PacoteService } from './pacotes/pacote.service'
     controllers: [FinanceiroController],
     providers: [FinanceiroService, PagamentoService, FaturamentoService, PacoteService, JwtAuthGuard, RoleGuard],
 })
-export class FinanceiroModule {}
+export class FinanceiroModule { }

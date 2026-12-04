@@ -15,7 +15,7 @@ export class FinanceiroService {
         private readonly pagamentoService: PagamentoService,
         private readonly faturamentoService: FaturamentoService,
         private readonly pacoteService: PacoteService,
-    ) {}
+    ) { }
 
     pagamentos(idPsicologo: number, idPaciente: number) {
         return this.pagamentoService.pagamentos(idPsicologo, idPaciente)
