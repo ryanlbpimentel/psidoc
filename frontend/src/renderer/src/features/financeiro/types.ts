@@ -1,4 +1,20 @@
 export type StatusPagamento = 'PAGA' | 'PENDENTE'
+export type StatusPagamentoSessao = StatusPagamento | 'PARCIALMENTE_PAGA'
+export type ModalidadeCobranca = 'UNICA' | 'PARCELADA'
+
+export interface RegistrarPagamentoInput {
+  forma_pagamento: FormaPagamento
+  modalidade_cobranca: ModalidadeCobranca
+  quantidade_parcelas: number
+  valor_cobrado: number
+  valor_recebido: number
+  primeiro_vencimento?: string
+}
+
+export interface FinalizarSessaoInput {
+  pagamento?: RegistrarPagamentoInput
+  parcelas_recebidas?: { id_parcela: number | string; forma_pagamento: FormaPagamento }[]
+}
 export type FormaPagamento = 'DINHEIRO' | 'PIX' | 'CARTAO_CREDITO' | 'CARTAO_DEBITO' | 'TRANSFERENCIA' | 'BOLETO' | 'OUTRO'
 
 export const FORMA_PAGAMENTO_LABEL: Record<FormaPagamento, string> = {
@@ -6,7 +22,7 @@ export const FORMA_PAGAMENTO_LABEL: Record<FormaPagamento, string> = {
   TRANSFERENCIA: 'Transferência', BOLETO: 'Boleto', OUTRO: 'Outro'
 }
 
-export const STATUS_LABEL: Record<StatusPagamento, string> = { PAGA: 'Paga', PENDENTE: 'Pendente' }
+export const STATUS_LABEL: Record<StatusPagamentoSessao, string> = { PAGA: 'Paga', PENDENTE: 'Pendente', PARCIALMENTE_PAGA: 'Parcialmente paga' }
 
 /** Sessão (consulta) do paciente com o pagamento (US31/US32). */
 export interface PagamentoSessao {
@@ -15,11 +31,15 @@ export interface PagamentoSessao {
   fim: string // ISO
   local: string
   valor: number
-  status: StatusPagamento
+  status: StatusPagamentoSessao
   pago_em: string | null
   forma_pagamento: FormaPagamento
   quantidade_parcelas: number
   coberta_por_pacote: boolean
+  modalidade_cobranca: ModalidadeCobranca
+  total_pago: number
+  saldo: number
+  parcelas: Parcela[]
 }
 
 export interface Recebimento {

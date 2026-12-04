@@ -1,10 +1,11 @@
 import { readConsultas, writeConsultas, type DbConsulta } from './consulta.db'
 import {
-  readPacotes, readPacotesPaciente, readPagamentos, VALOR_SESSAO_PADRAO, writePacotes, writePacotesPaciente, writePagamentos,
-  type DbPagamento, type StatusPagamento
+  readPacotes, readPacotesPaciente, readPagamentos, writePacotes, writePacotesPaciente, writePagamentos,
+  type StatusPagamento
 } from './financeiro.db'
 import { MockHttpError, requireRole, type MockRequest, type MockResult, type MockRoute } from './http'
 import { readPatients } from './patients.db'
+import { itemPagamento, pagamentoOf, prepararBaixa, prepararPagamento, salvarPagamento } from './pagamento'
 
 /**
  * Rotas locais do financeiro para o modo mock.
@@ -19,49 +20,43 @@ const owner = (req: MockRequest) => String(requireRole(req, 'PSICOLOGO').sub)
 const mine = (c: DbConsulta, id: string) => c.id_psicologo === '*' || c.id_psicologo === id
 const STATUS: StatusPagamento[] = ['PAGA', 'PENDENTE']
 
-const pagamentoOf = (c: DbConsulta, all: DbPagamento[]): DbPagamento =>
-  all.find((p) => p.id_consulta === c.id_consulta) ?? { id_consulta: c.id_consulta, valor: c.valor_cobrado ?? VALOR_SESSAO_PADRAO, status_pagamento: 'PENDENTE', pago_em: null }
-
-const item = (c: DbConsulta, p: DbPagamento) => ({
-  id_consulta: c.id_consulta, inicio: c.inicio, fim: c.fim, local: c.local,
-  valor: p.valor, status_pagamento: p.status_pagamento, pago_em: p.pago_em,
-  forma_pagamento: p.forma_pagamento ?? 'OUTRO', quantidade_parcelas: p.quantidade_parcelas ?? 1,
-  coberta_por_pacote: !!c.id_pacote_paciente
-})
-
 function listPagamentos(req: MockRequest): MockResult {
   const me = owner(req)
   const idPaciente = req.query.id_paciente
   if (!idPaciente) throw new MockHttpError(400, 'Informe o paciente.')
-  const all = readPagamentos()
   const items = readConsultas()
     .filter((c) => mine(c, me) && c.id_paciente === idPaciente)
     .sort((a, b) => a.inicio.localeCompare(b.inicio))
-    .map((c) => item(c, pagamentoOf(c, all)))
+    .map((c) => itemPagamento(c))
   return { status: 200, data: items }
 }
 
 function registrar(req: MockRequest, [id]: string[]): MockResult {
   const me = owner(req)
-  const status = req.body?.status_pagamento as StatusPagamento
-  if (!STATUS.includes(status)) throw new MockHttpError(400, 'Status inválido. Use PAGA ou PENDENTE.')
   const consulta = readConsultas().find((c) => String(c.id_consulta) === id && mine(c, me))
   if (!consulta) throw new MockHttpError(404, 'Consulta não encontrada.')
   if (consulta.id_pacote_paciente) throw new MockHttpError(409, 'Esta consulta é coberta por um pacote. Registre o recebimento nas parcelas do pacote.')
 
-  const all = readPagamentos()
-  const current = pagamentoOf(consulta, all)
-  const next: DbPagamento = {
-    ...current,
-    valor: Number(req.body?.valor_cobrado ?? current.valor),
-    status_pagamento: status,
-    pago_em: status === 'PAGA' ? (current.pago_em ?? new Date().toISOString()) : null,
-    forma_pagamento: req.body?.forma_pagamento ?? current.forma_pagamento ?? 'OUTRO',
-    quantidade_parcelas: Number(req.body?.quantidade_parcelas ?? current.quantidade_parcelas ?? 1)
-  }
-  writePagamentos([...all.filter((p) => p.id_consulta !== consulta.id_consulta), next])
+  const next = prepararPagamento(consulta, req.body)
+  salvarPagamento(next)
   writeConsultas(readConsultas().map((item) => item.id_consulta === consulta.id_consulta ? { ...item, valor_cobrado: next.valor } : item))
-  return { status: 200, data: item(consulta, next) }
+  return { status: 200, data: itemPagamento(consulta, next) }
+}
+
+function consultarPagamento(req: MockRequest, [id]: string[]): MockResult {
+  const me = owner(req)
+  const consulta = readConsultas().find((item) => String(item.id_consulta) === id && mine(item, me))
+  if (!consulta) throw new MockHttpError(404, 'Consulta não encontrada.')
+  return { status: 200, data: itemPagamento(consulta) }
+}
+
+function registrarParcelaSessao(req: MockRequest, [id, idParcela]: string[]): MockResult {
+  const me = owner(req)
+  const consulta = readConsultas().find((item) => String(item.id_consulta) === id && mine(item, me) && !item.id_pacote_paciente)
+  if (!consulta) throw new MockHttpError(404, 'Parcela da sessão não encontrada.')
+  const next = prepararBaixa(pagamentoOf(consulta), idParcela, req.body?.status_pagamento, req.body?.forma_pagamento)
+  salvarPagamento(next)
+  return { status: 200, data: itemPagamento(consulta, next) }
 }
 
 function faturamento(req: MockRequest): MockResult {
@@ -69,17 +64,16 @@ function faturamento(req: MockRequest): MockResult {
   const mes = req.query.mes ?? ''
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw new MockHttpError(400, 'Informe o mês no formato AAAA-MM.')
   const [y, m] = mes.split('-').map(Number)
-  const from = new Date(y, m - 1, 1).getTime()
-  const to = new Date(y, m, 1).getTime()
+  const from = Date.UTC(y, m - 1, 1)
+  const to = Date.UTC(y, m, 1)
 
   const consultas = readConsultas().filter((c) => mine(c, me))
   const pacientes = readPatients()
   const sessoes = readPagamentos()
-    .filter((p) => p.status_pagamento === 'PAGA' && p.pago_em && new Date(p.pago_em).getTime() >= from && new Date(p.pago_em).getTime() < to)
     .flatMap((p) => {
       const c = consultas.find((x) => x.id_consulta === p.id_consulta)
       if (!c || c.id_pacote_paciente) return []
-      return [{ id: `sessao-${c.id_consulta}`, tipo: 'SESSAO' as const, pago_em: p.pago_em as string, valor: p.valor, paciente: { nome: pacientes.find((x) => x.id === c.id_paciente)?.nome ?? '—' } }]
+      return (p.parcelas ?? []).filter((parcela) => parcela.status === 'PAGA' && parcela.pago_em && new Date(parcela.pago_em).getTime() >= from && new Date(parcela.pago_em).getTime() < to).map((parcela) => ({ id: `sessao-parcela-${parcela.id}`, tipo: 'SESSAO' as const, pago_em: parcela.pago_em as string, valor: parcela.valor, paciente: { nome: pacientes.find((x) => x.id === c.id_paciente)?.nome ?? '—' } }))
     })
   const parcelas = readPacotesPaciente().flatMap((a) => a.parcelas
     .filter((p) => p.status === 'PAGA' && p.pago_em && new Date(p.pago_em).getTime() >= from && new Date(p.pago_em).getTime() < to)
@@ -228,6 +222,8 @@ function pacotesDoPaciente(req: MockRequest, [idPaciente]: string[]): MockResult
 }
 
 export const financeiroRoutes: MockRoute[] = [
+  { method: 'GET', pattern: /^\/financeiro\/pagamentos\/sessao\/([^/]+)$/, handler: consultarPagamento },
+  { method: 'PATCH', pattern: /^\/financeiro\/pagamentos\/([^/]+)\/parcelas\/([^/]+)$/, handler: registrarParcelaSessao },
   { method: 'GET', pattern: /^\/financeiro\/pagamentos$/, handler: listPagamentos },
   { method: 'PATCH', pattern: /^\/financeiro\/pagamentos\/([^/]+)$/, handler: registrar },
   { method: 'PATCH', pattern: /^\/financeiro\/parcelas\/([^/]+)$/, handler: registrarParcela },

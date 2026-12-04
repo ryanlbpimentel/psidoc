@@ -25,6 +25,7 @@ import { ConsultarAgendaDto } from './dto/consultar-agenda.dto'
 import { EnviarLembreteDto } from './dto/enviar-lembrete.dto'
 import { AlterarConsultaDto } from './dto/alterar-consulta.dto'
 import { AlterarLocalConsultaDto } from './dto/alterar-local-consulta.dto'
+import { FinalizarConsultaDto } from './dto/finalizar-consulta.dto'
 
 @ApiTags('Consultas')
 @ApiBearerAuth()
@@ -100,8 +101,8 @@ export class ConsultaController {
     @ApiResponse({ status: HttpStatus.OK, description: 'Consulta finalizada.' })
     @ApiResponse({ status: HttpStatus.BAD_REQUEST, description: 'Consulta fora de andamento.' })
     @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'Consulta não encontrada.' })
-    finalizarConsulta(@CurrentUser() usuario: JwtPayload, @Param('id', ParseIntPipe) id: number) {
-        return this.consultaService.finalizarConsulta(usuario.id_usuario, id)
+    finalizarConsulta(@CurrentUser() usuario: JwtPayload, @Param('id', ParseIntPipe) id: number, @Body() dto: FinalizarConsultaDto) {
+        return this.consultaService.finalizarConsulta(usuario.id_usuario, id, dto)
     }
 
     @Patch(':id/iniciar')

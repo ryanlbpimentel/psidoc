@@ -17,12 +17,12 @@ export class RecebimentoSessao implements FonteRecebimento {
     constructor(private readonly prisma: PrismaService) {}
 
     async buscar(idPsicologo: number, inicio: Date, fim: Date): Promise<Recebimento[]> {
-        const pagamentos = await this.prisma.pagamento.findMany({
-            where: { status_pagamento: 'PAGA', data_pagamento: { gte: inicio, lt: fim }, consulta: { id_psicologo: idPsicologo, id_pacote_paciente: null } },
-            include: { consulta: { include: { paciente: { select: { nome: true } } } } },
-            orderBy: { data_pagamento: 'asc' },
+        const parcelas = await this.prisma.parcelaSessao.findMany({
+            where: { status: 'PAGA', pago_em: { gte: inicio, lt: fim }, pagamento: { consulta: { id_psicologo: idPsicologo, id_pacote_paciente: null } } },
+            include: { pagamento: { include: { consulta: { include: { paciente: { select: { nome: true } } } } } } },
+            orderBy: { pago_em: 'asc' },
         })
-        return pagamentos.map((pagamento) => ({ id: `sessao-${pagamento.id_consulta}`, tipo: 'SESSAO', pago_em: pagamento.data_pagamento, valor: Number(pagamento.consulta.valor_cobrado), paciente: { nome: pagamento.consulta.paciente.nome } }))
+        return parcelas.map((parcela) => ({ id: `sessao-parcela-${parcela.id_parcela_sessao}`, tipo: 'SESSAO', pago_em: parcela.pago_em, valor: Number(parcela.valor), paciente: { nome: parcela.pagamento.consulta.paciente.nome } }))
     }
 }
 

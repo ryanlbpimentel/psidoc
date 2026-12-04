@@ -107,17 +107,47 @@ enum FormaPagamento {
     OUTRO
 }
 
+enum StatusPagamentoSessao {
+    PAGA
+    PENDENTE
+    PARCIALMENTE_PAGA
+}
+
+enum ModalidadeCobranca {
+    UNICA
+    PARCELADA
+}
+
 model Pagamento {
     id_pagamento       Int             @id @default(autoincrement())
     id_consulta        Int             @unique
     forma_pagamento    FormaPagamento  @default(OUTRO)
-    status_pagamento   StatusPagamento @default(PENDENTE)
+    status_pagamento   StatusPagamentoSessao @default(PENDENTE)
     quantidade_parcelas Int            @default(1)
     data_pagamento     DateTime?       @db.Timestamp(6)
+    modalidade_cobranca ModalidadeCobranca @default(UNICA)
 
     consulta Consulta @relation(fields: [id_consulta], references: [id_consulta], onDelete: Cascade)
+    parcelas ParcelaSessao[]
 
     @@map("pagamento")
+}
+
+model ParcelaSessao {
+    id_parcela_sessao Int @id @default(autoincrement())
+    id_pagamento Int
+    numero Int
+    vencimento DateTime @db.Date
+    valor Decimal @db.Decimal(10, 2)
+    status StatusPagamento @default(PENDENTE)
+    forma_pagamento FormaPagamento?
+    pago_em DateTime? @db.Timestamp(6)
+
+    pagamento Pagamento @relation(fields: [id_pagamento], references: [id_pagamento], onDelete: Cascade)
+
+    @@unique([id_pagamento, numero])
+    @@index([status, pago_em])
+    @@map("parcela_sessao")
 }
 
 model Pacote {

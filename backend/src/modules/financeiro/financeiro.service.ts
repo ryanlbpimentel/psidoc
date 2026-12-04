@@ -21,6 +21,14 @@ export class FinanceiroService {
         return this.pagamentoService.pagamentos(idPsicologo, idPaciente)
     }
 
+    pagamentoSessao(idPsicologo: number, idConsulta: number) {
+        return this.pagamentoService.pagamentoSessao(idPsicologo, idConsulta)
+    }
+
+    registrarParcelaSessao(idPsicologo: number, idConsulta: number, idParcela: number, dto: RegistrarParcelaDto) {
+        return this.pagamentoService.registrarParcelaSessao(idPsicologo, idConsulta, idParcela, dto)
+    }
+
     registrarPagamento(idPsicologo: number, idConsulta: number, dto: RegistrarPagamentoDto) {
         return this.pagamentoService.registrarPagamento(idPsicologo, idConsulta, dto)
     }

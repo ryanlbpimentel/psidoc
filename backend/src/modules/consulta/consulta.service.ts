@@ -13,6 +13,8 @@ import { EnviarLembreteDto } from './dto/enviar-lembrete.dto'
 import { AlterarConsultaDto } from './dto/alterar-consulta.dto'
 import { AlterarLocalConsultaDto } from './dto/alterar-local-consulta.dto'
 import { projetarAgenda, type SessaoTemporal } from './sessao.util'
+import { FinalizarConsultaDto } from './dto/finalizar-consulta.dto'
+import { PagamentoService } from '../financeiro/pagamentos/pagamento.service'
 
 const DURACAO_SESSAO_MS = 60 * 60 * 1000
 const EXTENSAO_SESSAO_MS = 10 * 60 * 1000
@@ -23,6 +25,7 @@ export class ConsultaService {
     constructor(
         private readonly prisma: PrismaService,
         private readonly mensagem: MensagemService,
+        private readonly pagamentoService: PagamentoService,
     ) { }
 
     async agendarConsulta(idPsicologo: number, dto: AgendarConsultaDto) {
@@ -93,6 +96,7 @@ export class ConsultaService {
             const consulta = await tx.consulta.findFirst({ where: { id_consulta: idConsulta, id_psicologo: idPsicologo } })
             if (!consulta) throw new NotFoundException('Consulta não encontrada.')
             this.validarForaDeAndamento(consulta)
+            if (dto.valor_cobrado !== undefined && Number(consulta.valor_cobrado) !== dto.valor_cobrado && await tx.pagamento.findUnique({ where: { id_consulta: idConsulta } })) throw new ConflictException('Esta sessão já tem uma cobrança configurada. Altere o valor no Financeiro.')
             const inicio = new Date(dto.inicio)
             const fim = new Date(inicio.getTime() + (consulta.fim.getTime() - consulta.inicio.getTime()))
             const conflito = await tx.consulta.findFirst({
@@ -206,11 +210,11 @@ export class ConsultaService {
         return this.alterarSessao(idPsicologo, idConsulta, 'estender')
     }
 
-    finalizarConsulta(idPsicologo: number, idConsulta: number) {
-        return this.alterarSessao(idPsicologo, idConsulta, 'finalizar')
+    finalizarConsulta(idPsicologo: number, idConsulta: number, dto: FinalizarConsultaDto = {}) {
+        return this.alterarSessao(idPsicologo, idConsulta, 'finalizar', dto)
     }
 
-    private async alterarSessao(idPsicologo: number, idConsulta: number, acao: 'iniciar' | 'pausar' | 'retomar' | 'estender' | 'finalizar') {
+    private async alterarSessao(idPsicologo: number, idConsulta: number, acao: 'iniciar' | 'pausar' | 'retomar' | 'estender' | 'finalizar', dto: FinalizarConsultaDto = {}) {
         return this.prisma.$transaction(async (tx) => {
             await tx.$queryRaw`SELECT id_usuario FROM psicologo WHERE id_usuario = ${idPsicologo} FOR UPDATE`
             const consulta = await tx.consulta.findFirst({ where: { id_consulta: idConsulta, id_psicologo: idPsicologo } })
@@ -228,6 +232,12 @@ export class ConsultaService {
             if (acao === 'retomar' && consulta.status_sessao !== 'PAUSADA') throw new BadRequestException('A sessão não está pausada.')
             if (acao === 'estender' && consulta.extensao_minutos > 0) throw new BadRequestException('A sessão já foi estendida.')
 
+            if (acao === 'finalizar') {
+                if (dto.pagamento && dto.parcelas_recebidas?.length) throw new BadRequestException('Escolha configurar o pagamento ou confirmar parcelas existentes.')
+                if (dto.pagamento) await this.pagamentoService.registrarPagamentoTransacao(tx, idPsicologo, idConsulta, dto.pagamento)
+                for (const recebimento of dto.parcelas_recebidas ?? []) await this.pagamentoService.registrarParcelaSessaoTransacao(tx, idPsicologo, idConsulta, recebimento.id_parcela, { status_pagamento: 'PAGA', forma_pagamento: recebimento.forma_pagamento })
+            }
+
             const encerrarPausa = (acao === 'retomar' || acao === 'finalizar') && consulta.pausada_em !== null
             const status: SessaoTemporal['status_sessao'] = acao === 'pausar' ? 'PAUSADA' : acao === 'finalizar' ? 'FINALIZADA' : acao === 'estender' ? consulta.status_sessao : 'EM_ANDAMENTO'
             const atualizada = await tx.consulta.update({
@@ -239,6 +249,7 @@ export class ConsultaService {
                     finalizada_em: acao === 'finalizar' ? agora : consulta.finalizada_em,
                     pausa_acumulada_ms: consulta.pausa_acumulada_ms + (encerrarPausa ? Math.max(0, agora.getTime() - consulta.pausada_em!.getTime()) : 0),
                     extensao_minutos: acao === 'estender' ? EXTENSAO_SESSAO_MS / 60_000 : consulta.extensao_minutos,
+                    valor_cobrado: dto.pagamento?.valor_cobrado ?? consulta.valor_cobrado,
                 },
                 include: { paciente: { select: { nome: true } } },
             })

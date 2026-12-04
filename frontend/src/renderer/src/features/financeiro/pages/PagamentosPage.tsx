@@ -39,7 +39,10 @@ export function PagamentosPage() {
     }
   }, [paciente, reloadKey])
 
-  const onSaved = (saved: PagamentoSessao) => setItems((list) => list.map((s) => (s.id === saved.id ? saved : s)))
+  const onSaved = (saved: PagamentoSessao) => {
+    setItems((list) => list.map((s) => (s.id === saved.id ? saved : s)))
+    setEditing((current) => current?.id === saved.id ? saved : current)
+  }
   const onPacienteChange = (selecionado: PatientOption) => {
     setItems([])
     setPacotes([])
@@ -107,10 +110,10 @@ export function PagamentosPage() {
                         <p className="text-body font-semibold text-ink">{fmtDateBr(s.inicio)}</p>
                         <p className="text-caption text-muted">{fmtRange(s)} · {s.local}</p>
                       </td>
-                      <td className="px-5 py-3 text-body font-semibold text-ink">{s.coberta_por_pacote ? 'Incluída no pacote' : formatBRL(s.valor)}</td>
+                      <td className="px-5 py-3 text-body font-semibold text-ink">{s.coberta_por_pacote ? 'Incluída no pacote' : <>{formatBRL(s.valor)}<span className="block text-caption font-normal text-muted">Recebido: {formatBRL(s.total_pago)} · Saldo: {formatBRL(s.saldo)}</span></>}</td>
                       <td className="px-5 py-3">{s.coberta_por_pacote ? <span className="text-caption text-brand-700">Coberta pelo pacote</span> : <StatusBadge status={s.status} />}</td>
                       <td className="px-5 py-3">
-                        <Button variant="outline" size="sm" onClick={() => setEditing(s)} disabled={s.coberta_por_pacote}>Registrar status</Button>
+                        <Button variant="outline" size="sm" onClick={() => setEditing(s)} disabled={s.coberta_por_pacote}>Registrar pagamento</Button>
                       </td>
                     </tr>
                   ))}

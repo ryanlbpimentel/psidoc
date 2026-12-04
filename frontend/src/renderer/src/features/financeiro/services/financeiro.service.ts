@@ -1,17 +1,21 @@
 import { api } from '@/core/http/api'
-import type { Faturamento, FormaPagamento, Pacote, PacotePaciente, PagamentoSessao, Parcela, StatusPagamento } from '../types'
+import type { Faturamento, FormaPagamento, ModalidadeCobranca, Pacote, PacotePaciente, PagamentoSessao, Parcela, RegistrarPagamentoInput, StatusPagamento, StatusPagamentoSessao } from '../types'
 
-interface RawPagamento {
+export interface RawPagamento {
   id_consulta: number | string
   inicio: string
   fim: string
   local: string
   valor: number
-  status_pagamento: StatusPagamento
+  status_pagamento: StatusPagamentoSessao
   pago_em: string | null
   forma_pagamento: FormaPagamento
   quantidade_parcelas: number
   coberta_por_pacote?: boolean
+  modalidade_cobranca?: ModalidadeCobranca
+  total_pago?: number
+  saldo?: number
+  parcelas?: RawParcela[]
 }
 
 interface RawPacote {
@@ -40,7 +44,9 @@ const mapPagamento = (r: RawPagamento): PagamentoSessao => ({
   id: String(r.id_consulta), inicio: r.inicio, fim: r.fim, local: r.local,
   valor: Number(r.valor), status: r.status_pagamento, pago_em: r.pago_em,
   forma_pagamento: r.forma_pagamento ?? 'OUTRO', quantidade_parcelas: r.quantidade_parcelas ?? 1,
-  coberta_por_pacote: r.coberta_por_pacote ?? false
+  coberta_por_pacote: r.coberta_por_pacote ?? false,
+  modalidade_cobranca: r.modalidade_cobranca ?? 'UNICA', total_pago: r.total_pago ?? (r.status_pagamento === 'PAGA' ? Number(r.valor) : 0),
+  saldo: r.saldo ?? (r.status_pagamento === 'PAGA' ? 0 : Number(r.valor)), parcelas: (r.parcelas ?? []).map((parcela) => mapParcela(parcela, r.id_consulta))
 })
 
 const mapPacote = (r: RawPacote): Pacote => ({ id: String(r.id_pacote), nome: r.nome, quantidade_sessoes: r.quantidade_sessoes, valor_total: Number(r.valor_total) })
@@ -54,8 +60,18 @@ export const financeiroService = {
   },
 
   /** PATCH /financeiro/pagamentos/:id_consulta */
-  async registrarPagamento(consultaId: string, input: { status_pagamento: StatusPagamento; forma_pagamento: FormaPagamento; quantidade_parcelas: number; valor_cobrado: number }): Promise<PagamentoSessao> {
+  async registrarPagamento(consultaId: string, input: RegistrarPagamentoInput): Promise<PagamentoSessao> {
     const { data } = await api.patch<RawPagamento>(`/financeiro/pagamentos/${consultaId}`, input)
+    return mapPagamento(data)
+  },
+
+  async pagamentoSessao(consultaId: string, signal?: AbortSignal): Promise<PagamentoSessao> {
+    const { data } = await api.get<RawPagamento>(`/financeiro/pagamentos/sessao/${consultaId}`, { signal })
+    return mapPagamento(data)
+  },
+
+  async registrarParcelaSessao(consultaId: string, parcelaId: string, input: { status_pagamento: StatusPagamento; forma_pagamento?: FormaPagamento }): Promise<PagamentoSessao> {
+    const { data } = await api.patch<RawPagamento>(`/financeiro/pagamentos/${consultaId}/parcelas/${parcelaId}`, input)
     return mapPagamento(data)
   },
 

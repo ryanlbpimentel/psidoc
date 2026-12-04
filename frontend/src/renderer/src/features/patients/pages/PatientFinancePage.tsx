@@ -54,17 +54,17 @@ export function PatientFinancePage() {
   }, [patient.id, reloadKey])
 
   const cobrancas = useMemo<Cobranca[]>(() => [
-    ...sessoes.filter((sessao) => !sessao.coberta_por_pacote).map((sessao) => ({
-      id: `sessao-${sessao.id}`,
-      descricao: 'Sessão avulsa',
+    ...sessoes.filter((sessao) => !sessao.coberta_por_pacote).flatMap((sessao) => (sessao.parcelas.length ? sessao.parcelas : [{ id: sessao.id, numero: 1, vencimento: sessao.inicio.slice(0, 10), valor: sessao.valor, status: sessao.status === 'PAGA' ? 'PAGA' as const : 'PENDENTE' as const, pago_em: sessao.pago_em, forma_pagamento: sessao.forma_pagamento }]).map((parcela) => ({
+      id: `sessao-${sessao.id}-${parcela.id}`,
+      descricao: `Sessão avulsa · parcela ${parcela.numero}`,
       detalhe: fmtDateBr(sessao.inicio),
-      vencimento: sessao.inicio,
-      valor: sessao.valor,
-      status: sessao.status,
-      pagoEm: sessao.pago_em,
-      forma: sessao.status === 'PAGA' ? FORMA_PAGAMENTO_LABEL[sessao.forma_pagamento] : null,
+      vencimento: parcela.vencimento,
+      valor: parcela.valor,
+      status: parcela.status,
+      pagoEm: parcela.pago_em,
+      forma: parcela.forma_pagamento ? FORMA_PAGAMENTO_LABEL[parcela.forma_pagamento] : null,
       sessao
-    })),
+    }))),
     ...pacotes.flatMap((pacote) => pacote.parcelas.map((parcela) => ({
       id: `parcela-${parcela.id}`,
       descricao: `${pacote.nome} · parcela ${parcela.numero}/${pacote.parcelas.length}`,
@@ -143,7 +143,7 @@ export function PatientFinancePage() {
         </>
       )}
 
-      <RegistrarPagamentoDialog sessao={editingSession} pacienteNome={patient.nome} onClose={() => setEditingSession(null)} onSaved={() => setReloadKey((key) => key + 1)} />
+      <RegistrarPagamentoDialog sessao={editingSession} pacienteNome={patient.nome} onClose={() => setEditingSession(null)} onSaved={(saved) => { setEditingSession((current) => current?.id === saved.id ? saved : current); setSessoes((current) => current.map((sessao) => sessao.id === saved.id ? saved : sessao)) }} />
       <RegistrarParcelaDialog parcela={editingInstallment} onClose={() => setEditingInstallment(null)} onSaved={() => setReloadKey((key) => key + 1)} />
       <EditarValorPacoteDialog pacote={editingPackage} onClose={() => setEditingPackage(null)} onSaved={(atualizado) => setPacotes((current) => current.map((item) => item.id === atualizado.id ? atualizado : item))} />
     </div>
@@ -165,7 +165,7 @@ function PaymentList({ title, items, empty, canEdit, onSession, onInstallment }:
             <tbody className="divide-y divide-line">{items.map((item) => (
               <tr key={item.id}>
                 <td className="py-3 pr-3"><p className="font-semibold text-ink">{item.descricao}</p><p className="text-caption text-muted">{item.detalhe}</p></td>
-                <td className="py-3 pr-3 text-ink">{item.sessao ? fmtDateBr(item.vencimento) : fmtYmdBr(item.vencimento)}</td>
+                <td className="py-3 pr-3 text-ink">{fmtYmdBr(item.vencimento)}</td>
                 <td className="py-3 pr-3 font-semibold text-ink">{formatBRL(item.valor)}</td>
                 <td className="py-3 pr-3"><StatusBadge status={item.status} />{item.pagoEm && <p className="mt-1 text-caption text-muted">{formatPaymentDate(item.pagoEm)}{item.forma ? ` · ${item.forma}` : ''}</p>}</td>
                 {canEdit && <td className="py-3"><Button variant="outline" size="sm" onClick={() => item.sessao ? onSession(item.sessao) : item.parcela && onInstallment(item.parcela)}>Registrar status</Button></td>}

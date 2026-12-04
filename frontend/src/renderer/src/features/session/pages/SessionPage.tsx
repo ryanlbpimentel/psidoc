@@ -4,6 +4,7 @@ import { ArrowLeft, CalendarDays, Check, Clock, CloudOff, Plus, RefreshCw, Trian
 import { normalizeError } from '@/core/http/errors'
 import { DURACAO_PADRAO_MIN, durationMin, expectedEnd, EXTENSAO_MIN, fmtTime, fmtWeekdayDate, isAlert, isExtended, remainingMs } from '@/features/agenda/lib/time'
 import type { Sessao } from '@/features/agenda/types'
+import type { FinalizarSessaoInput } from '@/features/financeiro/types'
 import { StateCard } from '@/shared/components/StateCard'
 import { Button, buttonVariants } from '@/shared/components/ui/Button'
 import { Notice } from '@/shared/components/ui/Notice'
@@ -70,9 +71,9 @@ export function SessionPage() {
     }
   }
 
-  const handleFinish = async () => {
+  const handleFinish = async (input?: FinalizarSessaoInput) => {
     if (!session) return
-    await finish(session.id)
+    await finish(session.id, input)
     setFinishing(false)
   }
 

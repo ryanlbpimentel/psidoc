@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import { cn } from '@/shared/lib/cn'
-import { STATUS_LABEL, type StatusPagamento } from '../types'
+import { STATUS_LABEL, type StatusPagamentoSessao } from '../types'
 
 const TABS = [
   { to: '/financeiro', label: 'Pagamentos', end: true },
@@ -44,9 +44,9 @@ export function FinanceiroHeader({ title, subtitle, action }: FinanceiroHeaderPr
   )
 }
 
-export function StatusBadge({ status }: { status: StatusPagamento }) {
+export function StatusBadge({ status }: { status: StatusPagamentoSessao }) {
   return (
-    <span className={cn('rounded-full px-3 py-0.5 text-caption font-semibold', status === 'PAGA' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500')}>
+    <span className={cn('rounded-full px-3 py-0.5 text-caption font-semibold', status === 'PAGA' ? 'bg-emerald-100 text-emerald-700' : status === 'PARCIALMENTE_PAGA' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-500')}>
       {STATUS_LABEL[status]}
     </span>
   )

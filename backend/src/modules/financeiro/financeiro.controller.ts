@@ -33,6 +33,18 @@ export class FinanceiroController {
         return this.financeiroService.registrarPagamento(usuario.id_usuario, id, dto)
     }
 
+    @Get('pagamentos/sessao/:id')
+    @ApiOperation({ summary: 'Consulta o pagamento e as parcelas de uma sessão' })
+    pagamentoSessao(@CurrentUser() usuario: JwtPayload, @Param('id', ParseIntPipe) id: number) {
+        return this.financeiroService.pagamentoSessao(usuario.id_usuario, id)
+    }
+
+    @Patch('pagamentos/:id/parcelas/:id_parcela')
+    @ApiOperation({ summary: 'Registra ou reverte o recebimento de uma parcela da sessão' })
+    registrarParcelaSessao(@CurrentUser() usuario: JwtPayload, @Param('id', ParseIntPipe) id: number, @Param('id_parcela', ParseIntPipe) idParcela: number, @Body() dto: RegistrarParcelaDto) {
+        return this.financeiroService.registrarParcelaSessao(usuario.id_usuario, id, idParcela, dto)
+    }
+
     @Patch('parcelas/:id')
     @ApiOperation({ summary: 'Registra o recebimento de uma parcela de pacote' })
     registrarParcela(@CurrentUser() usuario: JwtPayload, @Param('id', ParseIntPipe) id: number, @Body() dto: RegistrarParcelaDto) {

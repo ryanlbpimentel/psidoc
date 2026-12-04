@@ -1,4 +1,5 @@
 import { DURACAO_SESSAO_MS, readConsultas, writeConsultas, type DbConsulta } from './consulta.db'
+import type { ModalidadeCobranca, Parcela, StatusPagamentoSessao } from '@/features/financeiro/types'
 
 export type StatusPagamento = 'PAGA' | 'PENDENTE'
 
@@ -6,10 +7,12 @@ export type StatusPagamento = 'PAGA' | 'PENDENTE'
 export interface DbPagamento {
   id_consulta: number
   valor: number
-  status_pagamento: StatusPagamento
+  status_pagamento: StatusPagamentoSessao
   pago_em: string | null
   forma_pagamento?: 'DINHEIRO' | 'PIX' | 'CARTAO_CREDITO' | 'CARTAO_DEBITO' | 'TRANSFERENCIA' | 'BOLETO' | 'OUTRO'
   quantidade_parcelas?: number
+  modalidade_cobranca?: ModalidadeCobranca
+  parcelas?: Parcela[]
 }
 
 export interface DbPacote {
@@ -119,7 +122,11 @@ function read<T>(key: keyof typeof KEY): T {
   }
 }
 
-export const readPagamentos = () => read<DbPagamento[]>('pagamentos')
+export const readPagamentos = () => read<DbPagamento[]>('pagamentos').map((pagamento): DbPagamento => ({
+  ...pagamento,
+  modalidade_cobranca: pagamento.modalidade_cobranca ?? 'UNICA',
+  parcelas: pagamento.parcelas ?? (pagamento.valor > 0 ? [{ id: `${pagamento.id_consulta}-legado`, numero: 1, vencimento: (pagamento.pago_em ?? readConsultas().find((consulta) => consulta.id_consulta === pagamento.id_consulta)?.inicio ?? new Date().toISOString()).slice(0, 10), valor: pagamento.valor, status: pagamento.status_pagamento === 'PAGA' ? 'PAGA' : 'PENDENTE', pago_em: pagamento.status_pagamento === 'PAGA' ? pagamento.pago_em : null, forma_pagamento: pagamento.status_pagamento === 'PAGA' ? pagamento.forma_pagamento ?? 'OUTRO' : null }] : [])
+}))
 export const writePagamentos = (list: DbPagamento[]) => write('pagamentos', list)
 export const readPacotes = () => read<DbPacote[]>('pacotes').map((pacote) => ({ ...pacote, nome: pacote.nome || `Pacote de ${pacote.quantidade_sessoes} sessões` }))
 export const writePacotes = (list: DbPacote[]) => write('pacotes', list)

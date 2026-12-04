@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { consultaService } from '@/features/agenda/services/consulta.service'
 import type { Consulta, Sessao } from '@/features/agenda/types'
+import type { FinalizarSessaoInput } from '@/features/financeiro/types'
 
 const POLL_MS = 30_000
 const LOOKAHEAD_MS = 24 * 60 * 60_000
@@ -16,7 +17,7 @@ interface SessionContextValue {
   lastEnded: Sessao | null
   refresh: () => Promise<void>
   extend: (id: string) => Promise<void>
-  finish: (id: string) => Promise<void>
+  finish: (id: string, input?: FinalizarSessaoInput) => Promise<void>
   start: (id: string) => Promise<void>
   pause: (id: string) => Promise<void>
   resume: (id: string) => Promise<void>
@@ -112,8 +113,8 @@ export function SessionProvider({ enabled, children }: { enabled: boolean; child
     },
     [refresh, updateSession]
   )
-  const finish = useCallback(async (id: string) => {
-    const result = await consultaService.finish(id)
+  const finish = useCallback(async (id: string, input: FinalizarSessaoInput = {}) => {
+    const result = await consultaService.finish(id, input)
     previous.current = []
     setSessions([])
     setLastEnded({ ...result, minutos_restantes: 0, alertar: false })

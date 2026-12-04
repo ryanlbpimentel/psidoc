@@ -1,5 +1,6 @@
 import { api } from '@/core/http/api'
 import type { Consulta, ReminderChannel, Sessao } from '../types'
+import type { FinalizarSessaoInput } from '@/features/financeiro/types'
 
 interface RawConsulta {
   id_consulta: number | string
@@ -107,8 +108,8 @@ export const consultaService = {
   },
 
   /** PATCH /consulta/:id/finalizar — encerra agora uma consulta em andamento. */
-  async finish(id: string): Promise<Consulta> {
-    const { data } = await api.patch<RawConsulta>(`/consulta/${id}/finalizar`)
+  async finish(id: string, input: FinalizarSessaoInput = {}): Promise<Consulta> {
+    const { data } = await api.patch<RawConsulta>(`/consulta/${id}/finalizar`, { pagamento: input.pagamento, parcelas_recebidas: input.parcelas_recebidas?.map((parcela) => ({ id_parcela: apiId(String(parcela.id_parcela)), forma_pagamento: parcela.forma_pagamento })) })
     return map(data)
   },
 

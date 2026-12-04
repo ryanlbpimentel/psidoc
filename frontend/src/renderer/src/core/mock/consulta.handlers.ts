@@ -2,6 +2,9 @@ import { ANTECEDENCIA_ALERTA_MS, DURACAO_SESSAO_MS, EXTENSAO_SESSAO_MS, readCons
 import { MockHttpError, requireRole, type MockRequest, type MockResult, type MockRoute } from './http'
 import { readPatients } from './patients.db'
 import { readPacotes, readPacotesPaciente } from './financeiro.db'
+import { pagamentoOf, prepararBaixa, prepararPagamento, salvarPagamento } from './pagamento'
+import type { DbPagamento } from './financeiro.db'
+import type { FinalizarSessaoInput } from '@/features/financeiro/types'
 
 /**
  * Espelha backend/src/modules/consulta (ConsultaController/ConsultaService):
@@ -118,6 +121,18 @@ function transition(req: MockRequest, id: string, action: 'iniciar' | 'pausar' |
   if (action === 'pausar' && c.status_sessao !== 'EM_ANDAMENTO') throw new MockHttpError(400, 'A sessão já está pausada.')
   if (action === 'retomar' && c.status_sessao !== 'PAUSADA') throw new MockHttpError(400, 'A sessão não está pausada.')
   if (action === 'estender' && c.extensao_minutos) throw new MockHttpError(400, 'A sessão já foi estendida.')
+  let pagamento: DbPagamento | undefined
+  if (action === 'finalizar') {
+    const input = (req.body ?? {}) as FinalizarSessaoInput
+    if (input.pagamento && input.parcelas_recebidas?.length) throw new MockHttpError(400, 'Escolha configurar o pagamento ou confirmar parcelas existentes.')
+    if (input.pagamento) pagamento = prepararPagamento(c, input.pagamento)
+    if (input.parcelas_recebidas !== undefined) {
+      if (!Array.isArray(input.parcelas_recebidas) || input.parcelas_recebidas.length > 37 || new Set(input.parcelas_recebidas.map((item) => item?.id_parcela)).size !== input.parcelas_recebidas.length) throw new MockHttpError(400, 'Informe parcelas válidas, sem repetições.')
+      if (c.id_pacote_paciente && input.parcelas_recebidas.length) throw new MockHttpError(404, 'Parcela da sessão não encontrada.')
+      pagamento = pagamentoOf(c)
+      for (const item of input.parcelas_recebidas) pagamento = prepararBaixa(pagamento, String(item?.id_parcela), 'PAGA', item?.forma_pagamento)
+    }
+  }
   const now = new Date().toISOString()
   if ((action === 'retomar' || action === 'finalizar') && c.pausada_em) {
     c.pausa_acumulada_ms = (c.pausa_acumulada_ms ?? 0) + Math.max(0, ms(now) - ms(c.pausada_em))
@@ -128,6 +143,7 @@ function transition(req: MockRequest, id: string, action: 'iniciar' | 'pausar' |
   if (action === 'retomar') c.status_sessao = 'EM_ANDAMENTO'
   if (action === 'estender') c.extensao_minutos = EXTENSAO_SESSAO_MS / 60_000
   if (action === 'finalizar') { c.status_sessao = 'FINALIZADA'; c.finalizada_em = now }
+  if (pagamento) { salvarPagamento(pagamento); c.valor_cobrado = pagamento.valor }
   writeConsultas(all)
   return { status: 200, data: project([c])[0] }
 }
@@ -149,6 +165,7 @@ function reschedule(req: MockRequest, [id]: string[]): MockResult {
   const inicio = new Date(req.body?.inicio)
   if (Number.isNaN(inicio.getTime())) throw new MockHttpError(400, 'Informe uma data válida.')
   const fim = new Date(inicio.getTime() + ms(target.fim) - ms(target.inicio))
+  if (req.body?.valor_cobrado !== undefined && req.body.valor_cobrado !== (target.valor_cobrado ?? 200) && pagamentoOf(target).parcelas?.length) throw new MockHttpError(409, 'Esta sessão já tem uma cobrança configurada. Altere o valor no Financeiro.')
   const all = readConsultas()
   if (all.some((item) => item.id_consulta !== target.id_consulta && mine(item, owner(req)) && ms(item.inicio) < fim.getTime() && ms(item.fim) > inicio.getTime())) throw new MockHttpError(409, 'Já existe uma consulta agendada neste horário.')
   const updated = { ...target, inicio: inicio.toISOString(), fim: fim.toISOString(), valor_cobrado: Number(req.body?.valor_cobrado ?? target.valor_cobrado ?? 200) }

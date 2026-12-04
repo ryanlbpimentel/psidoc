@@ -13,5 +13,6 @@ import { PacoteService } from './pacotes/pacote.service'
     imports: [PrismaModule, UserModule],
     controllers: [FinanceiroController],
     providers: [FinanceiroService, PagamentoService, FaturamentoService, PacoteService, JwtAuthGuard, RoleGuard],
+    exports: [PagamentoService],
 })
 export class FinanceiroModule { }
