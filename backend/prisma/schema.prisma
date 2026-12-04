@@ -235,6 +235,13 @@ model VinculoPacienteResponsavel {
     @@map("vinculo_paciente_responsavel")
 }
 
+enum StatusSessao {
+    AGENDADA
+    EM_ANDAMENTO
+    PAUSADA
+    FINALIZADA
+}
+
 model Consulta {
     id_consulta  Int      @id @default(autoincrement())
     id_psicologo Int
@@ -244,6 +251,12 @@ model Consulta {
     local        String   @db.VarChar(255)
     valor_cobrado Decimal @default(200) @db.Decimal(10, 2)
     id_pacote_paciente Int?
+    status_sessao StatusSessao @default(AGENDADA)
+    iniciada_em DateTime? @db.Timestamp(6)
+    pausada_em DateTime? @db.Timestamp(6)
+    finalizada_em DateTime? @db.Timestamp(6)
+    pausa_acumulada_ms Float @default(0)
+    extensao_minutos Int @default(0)
 
     psicologo Psicologo @relation(fields: [id_psicologo], references: [id_usuario], onDelete: Cascade)
     paciente  Paciente  @relation(fields: [id_paciente], references: [id_paciente], onDelete: Cascade)

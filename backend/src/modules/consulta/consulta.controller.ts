@@ -73,10 +73,10 @@ export class ConsultaController {
     }
 
     @Get('em-andamento')
-    @ApiOperation({ summary: 'Lista as consultas em andamento agora, com os minutos restantes e o aviso de término' })
+    @ApiOperation({ summary: 'Lista a sessão aberta, inclusive pausada ou com tempo esgotado, até a finalização manual' })
     @ApiResponse({
         status: HttpStatus.OK,
-        description: 'Consultas em andamento (lista vazia se não houver nenhuma). "alertar" fica true quando faltam 10 minutos ou menos.',
+        description: 'Sessão aberta (lista vazia se não houver nenhuma). "alertar" é true quando não pausada e restam 10 minutos ou menos.',
     })
     consultarEmAndamento(@CurrentUser() usuario: JwtPayload) {
         return this.consultaService.consultarEmAndamento(usuario.id_usuario)
@@ -95,12 +95,30 @@ export class ConsultaController {
     }
 
     @Patch(':id/finalizar')
-    @ApiOperation({ summary: 'Finaliza antes do horário previsto uma consulta em andamento' })
+    @ApiOperation({ summary: 'Finaliza manualmente uma sessão aberta, inclusive pausada ou com tempo esgotado' })
     @ApiResponse({ status: HttpStatus.OK, description: 'Consulta finalizada.' })
     @ApiResponse({ status: HttpStatus.BAD_REQUEST, description: 'Consulta fora de andamento.' })
     @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'Consulta não encontrada.' })
     finalizarConsulta(@CurrentUser() usuario: JwtPayload, @Param('id', ParseIntPipe) id: number) {
         return this.consultaService.finalizarConsulta(usuario.id_usuario, id)
+    }
+
+    @Patch(':id/iniciar')
+    @ApiOperation({ summary: 'Inicia a sessão agora, desde que não exista outra sessão aberta' })
+    iniciarConsulta(@CurrentUser() usuario: JwtPayload, @Param('id', ParseIntPipe) id: number) {
+        return this.consultaService.iniciarConsulta(usuario.id_usuario, id)
+    }
+
+    @Patch(':id/pausar')
+    @ApiOperation({ summary: 'Pausa a contagem sem liberar o profissional' })
+    pausarConsulta(@CurrentUser() usuario: JwtPayload, @Param('id', ParseIntPipe) id: number) {
+        return this.consultaService.pausarConsulta(usuario.id_usuario, id)
+    }
+
+    @Patch(':id/retomar')
+    @ApiOperation({ summary: 'Retoma a sessão e acrescenta a pausa à previsão de término' })
+    retomarConsulta(@CurrentUser() usuario: JwtPayload, @Param('id', ParseIntPipe) id: number) {
+        return this.consultaService.retomarConsulta(usuario.id_usuario, id)
     }
 
     @Delete(':id')

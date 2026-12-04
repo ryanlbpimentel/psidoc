@@ -7,6 +7,15 @@ export interface Consulta {
   valor_cobrado?: number
   id_pacote_paciente?: string | null
   paciente: { nome: string }
+  inicio_agendado: string
+  fim_agendado: string
+  status_sessao: 'AGENDADA' | 'EM_ANDAMENTO' | 'PAUSADA' | 'FINALIZADA'
+  iniciada_em: string | null
+  pausada_em: string | null
+  finalizada_em: string | null
+  pausa_acumulada_ms: number
+  extensao_minutos: number
+  duracao_ativa_ms: number
 }
 
 /** Consulta em andamento (GET /consulta/em-andamento). */

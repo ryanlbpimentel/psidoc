@@ -18,9 +18,9 @@ export function ManageConsultaDialog({ consulta, action, onClose, onChanged }: {
 
   useEffect(() => {
     if (!consulta) return
-    const inicio = new Date(consulta.inicio)
+    const inicio = new Date(consulta.inicio_agendado)
     setData(toYmd(inicio))
-    setHora(fmtTime(consulta.inicio))
+    setHora(fmtTime(consulta.inicio_agendado))
     setValor(formatBRL(consulta.valor_cobrado ?? 200))
     setError(null)
   }, [consulta])
@@ -47,7 +47,7 @@ export function ManageConsultaDialog({ consulta, action, onClose, onChanged }: {
   return (
     <Modal open onClose={close} labelledBy="manage-consulta-title" className="max-w-[460px]">
       <h2 id="manage-consulta-title" className="text-lead font-bold text-ink">{action === 'delete' ? 'Excluir esta sessão?' : 'Alterar sessão'}</h2>
-      <p className="mt-2 text-body text-muted">{consulta.paciente.nome} · {fmtDateBr(consulta.inicio)} às {fmtTime(consulta.inicio)}</p>
+      <p className="mt-2 text-body text-muted">{consulta.paciente.nome} · {fmtDateBr(consulta.inicio_agendado)} às {fmtTime(consulta.inicio_agendado)}</p>
       {action === 'delete' ? (
         <p className="mt-4 text-body text-muted">A sessão e o pagamento associado serão apagados permanentemente.</p>
       ) : (

@@ -4,8 +4,8 @@ import type { Consulta } from '../types'
 const FUSO_HORARIO = 'America/Sao_Paulo'
 
 /** Idêntico ao texto que o back envia: a prévia mostra exatamente o que a paciente vai receber. */
-export function buildReminderMessage(c: Pick<Consulta, 'inicio' | 'local' | 'paciente'>, psychologistName: string) {
-  const inicio = new Date(c.inicio)
+export function buildReminderMessage(c: Pick<Consulta, 'inicio' | 'local' | 'paciente'> & Partial<Pick<Consulta, 'inicio_agendado'>>, psychologistName: string) {
+  const inicio = new Date(c.inicio_agendado ?? c.inicio)
   const data = inicio.toLocaleDateString('pt-BR', { timeZone: FUSO_HORARIO })
   const hora = inicio.toLocaleTimeString('pt-BR', { timeZone: FUSO_HORARIO, hour: '2-digit', minute: '2-digit' })
   return `Olá, ${c.paciente.nome}! Lembrete da sua consulta com ${psychologistName} no dia ${data} às ${hora}. Local: ${c.local}.`

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { CalendarSearch, CloudOff, Funnel, Plus, RefreshCw } from 'lucide-react'
 import { Button } from '@/shared/components/ui/Button'
 import { Notice } from '@/shared/components/ui/Notice'
@@ -12,6 +13,8 @@ import { ReminderDialog } from '../components/ReminderDialog'
 import { ManageConsultaDialog } from '../components/ManageConsultaDialog'
 import { addDays, dayKey, endOfDayIso, fmtDateBr, fmtDayHeader, fmtPeriod, fmtRange, fmtYmdBr, groupByDay, startOfDayIso, toYmd, todayYmd } from '../lib/time'
 import { consultaService } from '../services/consulta.service'
+import { projectAgenda } from '../lib/time'
+import { normalizeError } from '@/core/http/errors'
 import type { Consulta } from '../types'
 
 interface Period {
@@ -24,7 +27,10 @@ const defaultPeriod = (): Period => ({ from: todayYmd(), to: addDays(todayYmd(),
 
 export function AgendaPage() {
   const now = useNow(1_000)
-  const { refresh: refreshSessions } = useSessions()
+  const { refresh: refreshSessions, sessions, revision, start } = useSessions()
+  const navigate = useNavigate()
+  const [startingId, setStartingId] = useState<string | null>(null)
+  const [startError, setStartError] = useState<string | null>(null)
   const [applied, setApplied] = useState<Period>(defaultPeriod)
   const [draft, setDraft] = useState<Period>(defaultPeriod)
   const [periodError, setPeriodError] = useState<string | null>(null)
@@ -50,7 +56,22 @@ export function AgendaPage() {
     return () => {
       cancelled = true
     }
-  }, [applied, reloadKey])
+  }, [applied, reloadKey, revision])
+
+  const handleStart = async (consulta: Consulta): Promise<void> => {
+    if (startingId) return
+    setStartingId(consulta.id)
+    setStartError(null)
+    try {
+      await start(consulta.id)
+      navigate('/sessao')
+    } catch (error) {
+      setStartError(normalizeError(error).message)
+      void refreshSessions()
+    } finally {
+      setStartingId(null)
+    }
+  }
 
   const applyPeriod = () => {
     if (!draft.from || !draft.to) return setPeriodError('Informe a data inicial e a data final.')
@@ -80,7 +101,7 @@ export function AgendaPage() {
   }
 
   const today = toYmd(new Date(now))
-  const groups = groupByDay(items)
+  const groups = groupByDay(projectAgenda(items, sessions, now))
 
   return (
     <div className="mx-auto max-w-[1100px]">
@@ -94,6 +115,7 @@ export function AgendaPage() {
         </Button>
       </div>
 
+      {startError && <Notice tone="error" className="mt-5"><p>{startError}</p></Notice>}
       {created && (
         <Notice tone="success" className="mt-5">
           <p className="font-semibold">Consulta agendada</p>
@@ -155,7 +177,7 @@ export function AgendaPage() {
                   </div>
                   <ul className="space-y-3">
                     {group.items.map((c) => (
-                      <ConsultaRow key={c.id} consulta={c} now={now} highlighted={created?.id === c.id} onReminder={setReminderFor} onEdit={(consulta) => setManaging({ consulta, action: 'edit' })} onDelete={(consulta) => setManaging({ consulta, action: 'delete' })} />
+                      <ConsultaRow key={c.id} consulta={c} highlighted={created?.id === c.id} onReminder={setReminderFor} onEdit={(consulta) => setManaging({ consulta, action: 'edit' })} onDelete={(consulta) => setManaging({ consulta, action: 'delete' })} onStart={(consulta) => void handleStart(consulta)} startDisabled={sessions.length > 0 || startingId !== null} starting={startingId === c.id} />
                     ))}
                   </ul>
                 </section>

@@ -51,14 +51,30 @@ export const fmtWeekdayDate = (iso: string) =>
 export const dayKey = (iso: string) => toYmd(new Date(iso))
 export const addMinutesIso = (iso: string, minutes: number) => new Date(new Date(iso).getTime() + minutes * MIN).toISOString()
 
-export const durationMin = (c: Pick<Consulta, 'inicio' | 'fim'>) => Math.round((new Date(c.fim).getTime() - new Date(c.inicio).getTime()) / MIN)
-/** O back só aceita uma extensão: depois dela a duração passa de 60 min. */
-export const isExtended = (c: Pick<Consulta, 'inicio' | 'fim'>) => durationMin(c) > DURACAO_PADRAO_MIN
-export const remainingMs = (c: Pick<Consulta, 'fim'>, now: number) => new Date(c.fim).getTime() - now
-export const isOngoing = (c: Pick<Consulta, 'inicio' | 'fim'>, now: number) =>
-  new Date(c.inicio).getTime() <= now && now <= new Date(c.fim).getTime()
+export const durationMin = (c: Consulta) => Math.round(c.duracao_ativa_ms / MIN)
+export const isExtended = (c: Consulta) => c.extensao_minutos > 0
+export const remainingMs = (c: Consulta, now: number) => {
+  if (!c.iniciada_em) return c.duracao_ativa_ms
+  const reference = c.finalizada_em ?? c.pausada_em
+  return Math.max(0, c.duracao_ativa_ms - ((reference ? new Date(reference).getTime() : now) - new Date(c.iniciada_em).getTime() - c.pausa_acumulada_ms))
+}
+export const isOngoing = (c: Consulta) => c.status_sessao === 'EM_ANDAMENTO' || c.status_sessao === 'PAUSADA'
+export const expectedEnd = (c: Consulta, now: number): number => isOngoing(c) ? now + remainingMs(c, now) : new Date(c.fim).getTime()
 /** Mesma regra do campo `alertar` do back: faltam 10 minutos ou menos. */
-export const isAlert = (c: Pick<Consulta, 'fim'>, now: number) => remainingMs(c, now) <= ALERTA_MIN * MIN
+export const isAlert = (c: Consulta, now: number) => c.status_sessao === 'EM_ANDAMENTO' && remainingMs(c, now) <= ALERTA_MIN * MIN
+
+/** Projeta ao vivo a pausa/atraso da sessão aberta sobre os itens visíveis. */
+export function projectAgenda(items: Consulta[], sessions: Consulta[], now: number): Consulta[] {
+  let available = sessions.length ? expectedEnd(sessions[0], now) : -Infinity
+  return [...items].sort((a, b) => a.inicio_agendado.localeCompare(b.inicio_agendado)).map((c) => {
+    const active = sessions.find((s) => s.id === c.id)
+    if (active) return { ...active, fim: new Date(expectedEnd(active, now)).toISOString() }
+    if (c.status_sessao !== 'AGENDADA') return c
+    const start = Math.max(new Date(c.inicio).getTime(), available)
+    available = start + c.duracao_ativa_ms
+    return { ...c, inicio: new Date(start).toISOString(), fim: new Date(available).toISOString() }
+  })
+}
 
 export function fmtCountdown(ms: number) {
   const total = Math.max(0, Math.ceil(ms / 1000))

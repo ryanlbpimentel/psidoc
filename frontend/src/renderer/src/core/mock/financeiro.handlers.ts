@@ -139,7 +139,7 @@ function atribuirPacote(req: MockRequest): MockResult {
   })
   const created = { id_pacote_paciente: id, id_paciente: idPaciente, id_pacote: idPacote, valor_total: pacote.valor_total, parcelas }
   const valorSessao = Math.round((pacote.valor_total / pacote.quantidade_sessoes) * 100) / 100
-  writeConsultas([...consultas, ...previstos.map((item, index) => ({ id_consulta: Math.max(0, ...consultas.map((consulta) => consulta.id_consulta)) + index + 1, id_psicologo: owner(req), id_paciente: idPaciente, inicio: item.inicio.toISOString(), fim: new Date(item.inicio.getTime() + 60 * 60_000).toISOString(), local: item.local, id_pacote_paciente: String(id), valor_cobrado: valorSessao }))])
+  writeConsultas([...consultas, ...previstos.map((item, index) => ({ id_consulta: Math.max(0, ...consultas.map((consulta) => consulta.id_consulta)) + index + 1, id_psicologo: owner(req), status_sessao: 'AGENDADA' as const, id_paciente: idPaciente, inicio: item.inicio.toISOString(), fim: new Date(item.inicio.getTime() + 60 * 60_000).toISOString(), local: item.local, id_pacote_paciente: String(id), valor_cobrado: valorSessao }))])
   writePacotesPaciente([...all, created])
   return { status: 201, data: { id_pacote_paciente: id, ...pacote, valor_total: created.valor_total, sessoes_utilizadas: previstos.length, parcelas } }
 }
@@ -192,7 +192,7 @@ function desatribuirPacote(req: MockRequest, [id]: string[]): MockResult {
   const atribuicao = all.find((a) => String(a.id_pacote_paciente) === id)
   if (!atribuicao) throw new MockHttpError(404, 'Pacote atribuído não encontrado.')
   const vinculadas = readConsultas().filter((consulta) => consulta.id_pacote_paciente === id)
-  if (vinculadas.some((consulta) => new Date(consulta.inicio).getTime() <= Date.now() && new Date(consulta.fim).getTime() > Date.now())) throw new MockHttpError(409, 'Não é possível excluir um pacote com sessão em andamento.')
+  if (vinculadas.some((consulta) => consulta.status_sessao === 'EM_ANDAMENTO' || consulta.status_sessao === 'PAUSADA')) throw new MockHttpError(409, 'Não é possível excluir um pacote com sessão em andamento.')
   writeConsultas(readConsultas().filter((consulta) => consulta.id_pacote_paciente !== id))
   writePagamentos(readPagamentos().filter((pagamento) => !vinculadas.some((consulta) => consulta.id_consulta === pagamento.id_consulta)))
   writePacotesPaciente(all.filter((a) => a !== atribuicao))
@@ -206,7 +206,7 @@ function excluirPacote(req: MockRequest, [id]: string[]): MockResult {
   if (!pacotes.some((p) => p.id_pacote === idPacote)) throw new MockHttpError(404, 'Pacote não encontrado.')
   const atribuicoes = readPacotesPaciente().filter((item) => item.id_pacote === idPacote)
   const vinculadas = readConsultas().filter((consulta) => atribuicoes.some((item) => consulta.id_pacote_paciente === String(item.id_pacote_paciente)))
-  if (vinculadas.some((consulta) => new Date(consulta.inicio).getTime() <= Date.now() && new Date(consulta.fim).getTime() > Date.now())) throw new MockHttpError(409, 'Não é possível excluir um pacote com sessão em andamento.')
+  if (vinculadas.some((consulta) => consulta.status_sessao === 'EM_ANDAMENTO' || consulta.status_sessao === 'PAUSADA')) throw new MockHttpError(409, 'Não é possível excluir um pacote com sessão em andamento.')
   writeConsultas(readConsultas().filter((consulta) => !vinculadas.includes(consulta)))
   writePagamentos(readPagamentos().filter((pagamento) => !vinculadas.some((consulta) => consulta.id_consulta === pagamento.id_consulta)))
   writePacotesPaciente(readPacotesPaciente().filter((item) => item.id_pacote !== idPacote))

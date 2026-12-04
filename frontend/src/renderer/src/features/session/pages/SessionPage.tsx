@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, CalendarDays, Check, Clock, CloudOff, Plus, RefreshCw, TriangleAlert, CircleStop } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Check, Clock, CloudOff, Plus, RefreshCw, TriangleAlert, CircleStop, Pause, Play } from 'lucide-react'
 import { normalizeError } from '@/core/http/errors'
-import { DURACAO_PADRAO_MIN, durationMin, EXTENSAO_MIN, fmtTime, fmtWeekdayDate, isAlert, isExtended, remainingMs } from '@/features/agenda/lib/time'
+import { DURACAO_PADRAO_MIN, durationMin, expectedEnd, EXTENSAO_MIN, fmtTime, fmtWeekdayDate, isAlert, isExtended, remainingMs } from '@/features/agenda/lib/time'
 import type { Sessao } from '@/features/agenda/types'
 import { StateCard } from '@/shared/components/StateCard'
 import { Button, buttonVariants } from '@/shared/components/ui/Button'
@@ -19,12 +19,14 @@ interface ExtendError {
 }
 
 export function SessionPage() {
-  const { sessions, loaded, failed, lastEnded, refresh, extend, finish, dismissEnded } = useSessions()
+  const { sessions, loaded, failed, lastEnded, refresh, extend, finish, pause, resume, dismissEnded } = useSessions()
   const now = useNow(1_000)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [extendError, setExtendError] = useState<ExtendError | null>(null)
   const [finishing, setFinishing] = useState(false)
+  const [toggling, setToggling] = useState(false)
+  const [pauseError, setPauseError] = useState<string | null>(null)
 
   useEffect(() => {
     void refresh()
@@ -33,7 +35,23 @@ export function SessionPage() {
   // Ao sair da tela, esquece o aviso de "sessão encerrada".
   useEffect(() => () => dismissEnded(), [dismissEnded])
 
-  const session = sessions.find((s) => s.id === selectedId) ?? sessions[0] ?? null
+  const current = sessions.find((s) => s.id === selectedId) ?? sessions[0] ?? null
+  const session = current ? { ...current, fim: new Date(expectedEnd(current, now)).toISOString() } : null
+
+  const handleTogglePause = async (): Promise<void> => {
+    if (!session || toggling) return
+    setToggling(true)
+    setPauseError(null)
+    try {
+      if (session.status_sessao === 'PAUSADA') await resume(session.id)
+      else await pause(session.id)
+    } catch (error) {
+      setPauseError(normalizeError(error).message)
+      void refresh()
+    } finally {
+      setToggling(false)
+    }
+  }
 
   const handleConfirm = async () => {
     if (!session) return
@@ -90,6 +108,9 @@ export function SessionPage() {
         onSelect={(id) => { setSelectedId(id); setExtendError(null) }}
         onExtend={() => setConfirming(true)}
         onFinish={() => setFinishing(true)}
+        onTogglePause={() => void handleTogglePause()}
+        toggling={toggling}
+        pauseError={pauseError}
       />
     )
   }
@@ -126,15 +147,19 @@ interface ActiveSessionProps {
   onSelect: (id: string) => void
   onExtend: () => void
   onFinish: () => void
+  onTogglePause: () => void
+  toggling: boolean
+  pauseError: string | null
 }
 
-function ActiveSession({ session, all, now, extendError, onSelect, onExtend, onFinish }: ActiveSessionProps) {
+function ActiveSession({ session, all, now, extendError, onSelect, onExtend, onFinish, onTogglePause, toggling, pauseError }: ActiveSessionProps) {
   const remaining = remainingMs(session, now)
   const alert = isAlert(session, now)
   const extended = isExtended(session)
   const duration = durationMin(session)
   const added = duration - DURACAO_PADRAO_MIN
   const minutesLeft = Math.max(1, Math.ceil(remaining / 60_000))
+  const paused = session.status_sessao === 'PAUSADA'
 
   return (
     <div className="space-y-5">
@@ -157,10 +182,20 @@ function ActiveSession({ session, all, now, extendError, onSelect, onExtend, onF
           <h2 className="truncate text-lead font-bold text-ink">{session.paciente.nome}</h2>
           <p className="text-caption text-muted">{fmtWeekdayDate(session.inicio)} · {session.local}</p>
         </div>
-        <span className="rounded-full bg-emerald-50 px-3 py-1 text-caption font-medium text-emerald-700">Em andamento</span>
+        <span className="rounded-full bg-emerald-50 px-3 py-1 text-caption font-medium text-emerald-700">{paused ? 'Pausada' : 'Em andamento'}</span>
       </section>
 
-      {alert ? (
+      {paused ? (
+        <Notice tone="info" icon={Pause}>
+          <p className="font-semibold">Sessão pausada</p>
+          <p>O contador está parado. O término previsto e os próximos horários acompanham a pausa. Retome para continuar o atendimento.</p>
+        </Notice>
+      ) : remaining <= 0 ? (
+        <Notice tone="warning" icon={TriangleAlert}>
+          <p className="font-semibold">Tempo previsto esgotado</p>
+          <p>Finalize a sessão para liberar o próximo atendimento. Nenhuma sessão começa automaticamente.</p>
+        </Notice>
+      ) : alert ? (
         <Notice tone="warning" icon={TriangleAlert}>
           <p className="font-semibold">A sessão termina em {minutesLeft} {minutesLeft === 1 ? 'minuto' : 'minutos'}</p>
           <p>{session.paciente.nome} · término previsto às {fmtTime(session.fim)}. Acompanhe o tempo restante.</p>
@@ -181,7 +216,7 @@ function ActiveSession({ session, all, now, extendError, onSelect, onExtend, onF
         <section className="flex flex-col items-center rounded-2xl border border-line bg-surface p-6">
           <p className="text-caption text-muted">Horário atual: {fmtTime(now)}</p>
           <div className="mt-4">
-            <CountdownRing remainingMs={remaining} totalMs={new Date(session.fim).getTime() - new Date(session.inicio).getTime()} alert={alert} />
+            <CountdownRing remainingMs={remaining} totalMs={session.duracao_ativa_ms} alert={alert} />
           </div>
           <p className="mt-6 text-lead font-bold text-ink">{fmtTime(session.inicio)} — {fmtTime(session.fim)}</p>
           <p className="mt-1 text-caption text-muted">
@@ -200,7 +235,9 @@ function ActiveSession({ session, all, now, extendError, onSelect, onExtend, onF
           <dl className="mt-4 space-y-3.5 text-caption">
             {[
               ['Início', fmtTime(session.inicio)],
+              ['Agendado para', fmtTime(session.inicio_agendado)],
               ['Término previsto', fmtTime(session.fim)],
+              ['Tempo em pausa', `${Math.floor((session.pausa_acumulada_ms + (session.pausada_em ? Math.max(0, now - new Date(session.pausada_em).getTime()) : 0)) / 60_000)} min`],
               ['Duração inicial', `${DURACAO_PADRAO_MIN} minutos`],
               ['Duração total', `${duration} minutos`]
             ].map(([label, value]) => (
@@ -211,17 +248,22 @@ function ActiveSession({ session, all, now, extendError, onSelect, onExtend, onF
             ))}
           </dl>
           <div className="mt-5 border-t border-line pt-4">
+            <Button variant="outline" loading={toggling} onClick={onTogglePause} className="mb-3 w-full">
+              {paused ? <Play className="size-4" aria-hidden /> : <Pause className="size-4" aria-hidden />}
+              {paused ? 'Retomar sessão' : 'Pausar sessão'}
+            </Button>
+            {pauseError && <Notice tone="error" className="mb-3"><p>{pauseError}</p></Notice>}
             <p className="text-caption text-muted">{extended ? `Acréscimo de ${EXTENSAO_MIN} minutos já utilizado.` : 'Disponível uma vez por sessão'}</p>
             {extended ? (
               <Button variant="outline" disabled className="mt-3 w-full">
                 <Check className="size-4" aria-hidden /> Extensão já utilizada
               </Button>
             ) : (
-              <Button onClick={onExtend} disabled={remaining <= 0} className="mt-3 w-full">
+              <Button onClick={onExtend} disabled={toggling} className="mt-3 w-full">
                 <Plus className="size-4" aria-hidden /> {extendError ? `Tentar estender +${EXTENSAO_MIN} min` : `Estender +${EXTENSAO_MIN} min`}
               </Button>
             )}
-            <Button variant="danger" onClick={onFinish} disabled={remaining <= 0} className="mt-2 w-full">
+            <Button variant="danger" onClick={onFinish} disabled={toggling} className="mt-2 w-full">
               <CircleStop className="size-4" aria-hidden /> Finalizar sessão
             </Button>
             <p className="mt-2.5 text-caption text-muted">{extended ? 'Não é possível estender novamente esta sessão.' : 'O acréscimo altera o término previsto da consulta.'}</p>

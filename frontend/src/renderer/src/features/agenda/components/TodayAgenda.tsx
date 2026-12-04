@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { consultaService } from '../services/consulta.service'
 import { endOfDayIso, fmtTime, startOfDayIso, todayYmd } from '../lib/time'
 import type { Consulta } from '../types'
+import { useSessions } from '@/features/session/SessionProvider'
 
 export function TodayAgenda() {
+  const { revision } = useSessions()
   const [items, setItems] = useState<Consulta[] | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -16,7 +18,7 @@ export function TodayAgenda() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [revision])
 
   if (failed) return <p className="py-4 text-body text-muted">Não foi possível carregar a agenda de hoje.</p>
   if (!items) return <div aria-busy="true" className="h-[120px] animate-pulse rounded-xl bg-slate-100/70" />

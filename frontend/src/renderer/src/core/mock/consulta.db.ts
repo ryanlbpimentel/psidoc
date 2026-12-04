@@ -12,6 +12,27 @@ export interface DbConsulta {
   local: string
   id_pacote_paciente?: string | null
   valor_cobrado?: number
+  status_sessao?: 'AGENDADA' | 'EM_ANDAMENTO' | 'PAUSADA' | 'FINALIZADA'
+  iniciada_em?: string | null
+  pausada_em?: string | null
+  finalizada_em?: string | null
+  pausa_acumulada_ms?: number
+  extensao_minutos?: number
+}
+
+export type StoredConsulta = DbConsulta & Required<Pick<DbConsulta, 'status_sessao' | 'iniciada_em' | 'pausada_em' | 'finalizada_em' | 'pausa_acumulada_ms' | 'extensao_minutos'>>
+
+export function sessionState(c: DbConsulta): StoredConsulta {
+  const historical = !c.status_sessao && new Date(c.fim).getTime() < Date.now()
+  return {
+    ...c,
+    status_sessao: c.status_sessao ?? (historical ? 'FINALIZADA' as const : 'AGENDADA' as const),
+    iniciada_em: c.iniciada_em ?? (historical ? c.inicio : null),
+    pausada_em: c.pausada_em ?? null,
+    finalizada_em: c.finalizada_em ?? (historical ? c.fim : null),
+    pausa_acumulada_ms: c.pausa_acumulada_ms ?? 0,
+    extensao_minutos: c.extensao_minutos ?? 0,
+  }
 }
 
 const KEY = 'psidoc:mock:consultas'
@@ -21,8 +42,8 @@ const KEY = 'psidoc:mock:consultas'
 //   Hoje:    09:00 Bruno · 14:00 Ana · 16:00 Clarice
 //   Amanhã:  09:00 Daniel · 11:00 Gabriela · 15:00 Eduardo (sem telefone)
 //
-// Para ver a SESSÃO em andamento: agende uma consulta com início = agora (ou até 59 min atrás).
-// Para ver o ALERTA de fim: início 50 min atrás (faltam 10 min).
+// Para ver a SESSÃO em andamento: clique em Iniciar na agenda.
+// O horário agendado não inicia nem encerra a contagem automaticamente.
 // Lembrete com falha: paciente cujo telefone termina em 1111 (Gabriela).
 // Para voltar a estes dados: localStorage.clear() no Console e recarregar (Ctrl+R).
 // ═════════════════════════════════════════════════════════════════════════════
@@ -49,18 +70,21 @@ const SEED: DbConsulta[] = [
 ]
 
 export function writeConsultas(list: DbConsulta[]) {
-  localStorage.setItem(KEY, JSON.stringify(list))
+  localStorage.setItem(KEY, JSON.stringify(list.map(sessionState)))
 }
 
 export function readConsultas(): DbConsulta[] {
   const raw = localStorage.getItem(KEY)
   if (raw) {
     try {
-      return JSON.parse(raw) as DbConsulta[]
+      const parsed = JSON.parse(raw) as DbConsulta[]
+      const normalized = parsed.map(sessionState)
+      if (parsed.some((c) => !c.status_sessao)) writeConsultas(normalized)
+      return normalized
     } catch {
       /* corrompido: recria abaixo */
     }
   }
   writeConsultas(SEED)
-  return SEED
+  return SEED.map(sessionState)
 }

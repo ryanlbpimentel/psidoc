@@ -106,7 +106,7 @@ export function ReminderDialog({ consulta, onClose }: ReminderDialogProps) {
               {phase === 'no-phone' ? `${channelName} · telefone ausente no cadastro` : phone ? `${channelName} · ${maskPhone(phone)}` : channelName}
             </p>
             <p className="mt-3 border-t border-line pt-2.5 text-caption font-medium text-brand-700">
-              {fmtDateBr(consulta.inicio)} · {fmtRange(consulta)} · {consulta.local}
+              {fmtDateBr(consulta.inicio_agendado)} · {fmtRange({ inicio: consulta.inicio_agendado, fim: consulta.fim_agendado })} · {consulta.local}
             </p>
           </div>
 

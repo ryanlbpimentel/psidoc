@@ -1,4 +1,4 @@
-import { ANTECEDENCIA_ALERTA_MS, DURACAO_SESSAO_MS, EXTENSAO_SESSAO_MS, readConsultas, writeConsultas, type DbConsulta } from './consulta.db'
+import { ANTECEDENCIA_ALERTA_MS, DURACAO_SESSAO_MS, EXTENSAO_SESSAO_MS, readConsultas, sessionState, writeConsultas, type DbConsulta, type StoredConsulta } from './consulta.db'
 import { MockHttpError, requireRole, type MockRequest, type MockResult, type MockRoute } from './http'
 import { readPatients } from './patients.db'
 import { readPacotes, readPacotesPaciente } from './financeiro.db'
@@ -12,8 +12,40 @@ const mine = (c: DbConsulta, id: string) => c.id_psicologo === '*' || c.id_psico
 const ms = (iso: string) => new Date(iso).getTime()
 
 const patientOf = (c: DbConsulta) => readPatients().find((p) => p.id === c.id_paciente)
-const withPatient = (c: DbConsulta) => ({ ...c, paciente: { nome: patientOf(c)?.nome ?? '—' } })
-const plain = ({ id_consulta, id_psicologo, id_paciente, inicio, fim, local, valor_cobrado, id_pacote_paciente }: DbConsulta) => ({ id_consulta, id_psicologo, id_paciente, inicio, fim, local, valor_cobrado, id_pacote_paciente })
+const withPatient = <T extends DbConsulta>(c: T): T & { paciente: { nome: string } } => ({ ...c, paciente: { nome: patientOf(c)?.nome ?? '—' } })
+const plain = (c: DbConsulta): StoredConsulta & { paciente: { nome: string } } => ({ ...sessionState(c), paciente: { nome: patientOf(c)?.nome ?? '—' } })
+
+interface ProjectedConsulta extends StoredConsulta {
+  paciente: { nome: string }
+  inicio_previsto: string
+  fim_previsto: string
+  duracao_ativa_ms: number
+  restante_ms: number
+  minutos_restantes: number
+  alertar: boolean
+}
+
+function project(consultas: DbConsulta[]): ProjectedConsulta[] {
+  const now = Date.now()
+  const normalized = consultas.map(sessionState)
+  const duration = (c: StoredConsulta): number => ms(c.fim) - ms(c.inicio) + c.extensao_minutos * 60_000
+  const remaining = (c: StoredConsulta): number => !c.iniciada_em ? duration(c) : Math.max(0, duration(c) - ((c.finalizada_em ? ms(c.finalizada_em) : c.pausada_em ? ms(c.pausada_em) : now) - ms(c.iniciada_em) - c.pausa_acumulada_ms))
+  const active = normalized.find((c) => c.status_sessao === 'EM_ANDAMENTO' || c.status_sessao === 'PAUSADA')
+  let available = active ? now + remaining(active) : -Infinity
+  return normalized.sort((a, b) => ms(a.inicio) - ms(b.inicio) || a.id_consulta - b.id_consulta).map((c) => {
+    let start = c.iniciada_em ? ms(c.iniciada_em) : ms(c.inicio)
+    let end: number
+    if (c.status_sessao === 'FINALIZADA') {
+      end = ms(c.finalizada_em ?? c.fim)
+      available = Math.max(available, end)
+    } else if (c.status_sessao === 'AGENDADA') {
+      start = Math.max(start, available)
+      end = start + duration(c)
+      available = end
+    } else end = now + remaining(c)
+    return { ...withPatient(c), inicio_previsto: new Date(start).toISOString(), fim_previsto: new Date(end).toISOString(), duracao_ativa_ms: duration(c), restante_ms: remaining(c), minutos_restantes: Math.ceil(remaining(c) / 60_000), alertar: c.status_sessao === 'EM_ANDAMENTO' && remaining(c) <= ANTECEDENCIA_ALERTA_MS }
+  })
+}
 
 function findMine(req: MockRequest, rawId: string) {
   const me = owner(req)
@@ -44,6 +76,7 @@ function schedule(req: MockRequest): MockResult {
     throw new MockHttpError(409, 'Já existe uma consulta agendada neste horário.')
 
   const created: DbConsulta = {
+    status_sessao: 'AGENDADA',
     id_consulta: Math.max(0, ...all.map((c) => c.id_consulta)) + 1,
     id_psicologo: me, id_paciente: String(id_paciente), inicio: new Date(start).toISOString(),
     fim: new Date(end).toISOString(), local: String(local).trim(), id_pacote_paciente: id_pacote_paciente ? String(id_pacote_paciente) : null,
@@ -57,40 +90,50 @@ function list(req: MockRequest): MockResult {
   const me = owner(req)
   const from = req.query.data_inicio ? ms(req.query.data_inicio) : -Infinity
   const to = req.query.data_fim ? ms(req.query.data_fim) : Infinity
-  const items = readConsultas()
-    .filter((c) => mine(c, me) && ms(c.inicio) >= from && ms(c.inicio) <= to)
-    .sort((a, b) => ms(a.inicio) - ms(b.inicio))
-    .map(withPatient)
+  const items = project(readConsultas().filter((c) => mine(c, me)))
+    .filter((c) => ms(c.inicio_previsto) >= from && ms(c.inicio_previsto) <= to)
   return { status: 200, data: items }
 }
 
 function ongoing(req: MockRequest): MockResult {
   const me = owner(req)
-  const now = Date.now()
-  const items = readConsultas()
-    .filter((c) => mine(c, me) && ms(c.inicio) <= now && ms(c.fim) >= now)
-    .sort((a, b) => ms(a.fim) - ms(b.fim))
-    .map((c) => {
-      const left = ms(c.fim) - now
-      return { ...withPatient(c), minutos_restantes: Math.ceil(left / 60_000), alertar: left <= ANTECEDENCIA_ALERTA_MS }
-    })
+  const items = project(readConsultas().filter((c) => mine(c, me) && (c.status_sessao === 'EM_ANDAMENTO' || c.status_sessao === 'PAUSADA')))
   return { status: 200, data: items }
 }
 
 function extend(req: MockRequest, [id]: string[]): MockResult {
-  const target = findMine(req, id)
-  const now = Date.now()
-  if (now < ms(target.inicio) || now > ms(target.fim)) throw new MockHttpError(400, 'A consulta não está em andamento.')
-  if (ms(target.fim) - ms(target.inicio) > DURACAO_SESSAO_MS) throw new MockHttpError(400, 'A consulta já foi estendida.')
+  return transition(req, id, 'estender')
+}
+
+function transition(req: MockRequest, id: string, action: 'iniciar' | 'pausar' | 'retomar' | 'estender' | 'finalizar'): MockResult {
+  const me = owner(req)
   const all = readConsultas()
-  const stored = all.find((c) => c.id_consulta === target.id_consulta) as DbConsulta
-  stored.fim = new Date(ms(stored.fim) + EXTENSAO_SESSAO_MS).toISOString()
+  const c = all.find((item) => String(item.id_consulta) === id && mine(item, me))
+  if (!c) throw new MockHttpError(404, 'Consulta não encontrada.')
+  const active = c.status_sessao === 'EM_ANDAMENTO' || c.status_sessao === 'PAUSADA'
+  if (action === 'iniciar') {
+    if (c.status_sessao !== 'AGENDADA') throw new MockHttpError(400, 'Esta sessão já foi iniciada.')
+    if (all.some((item) => mine(item, me) && (item.status_sessao === 'EM_ANDAMENTO' || item.status_sessao === 'PAUSADA'))) throw new MockHttpError(409, 'Finalize a sessão atual antes de iniciar outro atendimento.')
+  } else if (!active) throw new MockHttpError(400, 'A sessão não está aberta.')
+  if (action === 'pausar' && c.status_sessao !== 'EM_ANDAMENTO') throw new MockHttpError(400, 'A sessão já está pausada.')
+  if (action === 'retomar' && c.status_sessao !== 'PAUSADA') throw new MockHttpError(400, 'A sessão não está pausada.')
+  if (action === 'estender' && c.extensao_minutos) throw new MockHttpError(400, 'A sessão já foi estendida.')
+  const now = new Date().toISOString()
+  if ((action === 'retomar' || action === 'finalizar') && c.pausada_em) {
+    c.pausa_acumulada_ms = (c.pausa_acumulada_ms ?? 0) + Math.max(0, ms(now) - ms(c.pausada_em))
+    c.pausada_em = null
+  }
+  if (action === 'iniciar') { c.status_sessao = 'EM_ANDAMENTO'; c.iniciada_em = now }
+  if (action === 'pausar') { c.status_sessao = 'PAUSADA'; c.pausada_em = now }
+  if (action === 'retomar') c.status_sessao = 'EM_ANDAMENTO'
+  if (action === 'estender') c.extensao_minutos = EXTENSAO_SESSAO_MS / 60_000
+  if (action === 'finalizar') { c.status_sessao = 'FINALIZADA'; c.finalizada_em = now }
   writeConsultas(all)
-  return { status: 200, data: plain(stored) }
+  return { status: 200, data: project([c])[0] }
 }
 
 function editable(target: DbConsulta) {
-  if (Date.now() >= ms(target.inicio) && Date.now() < ms(target.fim)) throw new MockHttpError(400, 'Não é possível alterar ou excluir uma consulta em andamento.')
+  if (target.status_sessao !== 'AGENDADA') throw new MockHttpError(400, 'Somente consultas ainda não iniciadas podem ser alteradas ou excluídas.')
 }
 
 function remove(req: MockRequest, [id]: string[]): MockResult {
@@ -129,6 +172,10 @@ export const consultaRoutes: MockRoute[] = [
   { method: 'GET', pattern: /^\/consulta$/, handler: list },
   { method: 'GET', pattern: /^\/consulta\/em-andamento$/, handler: ongoing },
   { method: 'PATCH', pattern: /^\/consulta\/([^/]+)\/estender$/, handler: extend },
+  { method: 'PATCH', pattern: /^\/consulta\/([^/]+)\/iniciar$/, handler: (req, [id]) => transition(req, id, 'iniciar') },
+  { method: 'PATCH', pattern: /^\/consulta\/([^/]+)\/pausar$/, handler: (req, [id]) => transition(req, id, 'pausar') },
+  { method: 'PATCH', pattern: /^\/consulta\/([^/]+)\/retomar$/, handler: (req, [id]) => transition(req, id, 'retomar') },
+  { method: 'PATCH', pattern: /^\/consulta\/([^/]+)\/finalizar$/, handler: (req, [id]) => transition(req, id, 'finalizar') },
   { method: 'PATCH', pattern: /^\/consulta\/([^/]+)\/remarcar$/, handler: reschedule },
   { method: 'DELETE', pattern: /^\/consulta\/([^/]+)$/, handler: remove },
   { method: 'POST', pattern: /^\/consulta\/([^/]+)\/lembrete$/, handler: reminder }

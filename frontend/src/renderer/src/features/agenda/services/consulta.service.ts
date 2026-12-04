@@ -12,13 +12,31 @@ interface RawConsulta {
   paciente?: { nome: string }
   minutos_restantes?: number
   alertar?: boolean
+  inicio_previsto?: string
+  fim_previsto?: string
+  status_sessao?: Consulta['status_sessao']
+  iniciada_em?: string | null
+  pausada_em?: string | null
+  finalizada_em?: string | null
+  pausa_acumulada_ms?: number
+  extensao_minutos?: number
+  duracao_ativa_ms?: number
 }
 
 const map = (r: RawConsulta): Consulta => ({
   id: String(r.id_consulta),
   id_paciente: String(r.id_paciente),
-  inicio: r.inicio,
-  fim: r.fim,
+  inicio: r.inicio_previsto ?? r.iniciada_em ?? r.inicio,
+  fim: r.fim_previsto ?? r.fim,
+  inicio_agendado: r.inicio,
+  fim_agendado: r.fim,
+  status_sessao: r.status_sessao ?? 'AGENDADA',
+  iniciada_em: r.iniciada_em ?? null,
+  pausada_em: r.pausada_em ?? null,
+  finalizada_em: r.finalizada_em ?? null,
+  pausa_acumulada_ms: r.pausa_acumulada_ms ?? 0,
+  extensao_minutos: r.extensao_minutos ?? 0,
+  duracao_ativa_ms: r.duracao_ativa_ms ?? new Date(r.fim).getTime() - new Date(r.inicio).getTime() + (r.extensao_minutos ?? 0) * 60_000,
   local: r.local,
   valor_cobrado: r.valor_cobrado ?? 200,
   id_pacote_paciente: r.id_pacote_paciente == null ? null : String(r.id_pacote_paciente),
@@ -51,6 +69,21 @@ export const consultaService = {
   async ongoing(): Promise<Sessao[]> {
     const { data } = await api.get<RawConsulta[]>('/consulta/em-andamento')
     return data.map((r) => ({ ...map(r), minutos_restantes: r.minutos_restantes ?? 0, alertar: !!r.alertar }))
+  },
+
+  async start(id: string): Promise<Consulta> {
+    const { data } = await api.patch<RawConsulta>(`/consulta/${id}/iniciar`)
+    return map(data)
+  },
+
+  async pause(id: string): Promise<Consulta> {
+    const { data } = await api.patch<RawConsulta>(`/consulta/${id}/pausar`)
+    return map(data)
+  },
+
+  async resume(id: string): Promise<Consulta> {
+    const { data } = await api.patch<RawConsulta>(`/consulta/${id}/retomar`)
+    return map(data)
   },
 
   /** PATCH /consulta/:id/estender — +10 min, uma única vez por consulta. */

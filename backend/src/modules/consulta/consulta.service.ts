@@ -11,10 +11,10 @@ import { AgendarConsultaDto } from './dto/agendar-consulta.dto'
 import { ConsultarAgendaDto } from './dto/consultar-agenda.dto'
 import { EnviarLembreteDto } from './dto/enviar-lembrete.dto'
 import { AlterarConsultaDto } from './dto/alterar-consulta.dto'
+import { projetarAgenda, type SessaoTemporal } from './sessao.util'
 
 const DURACAO_SESSAO_MS = 60 * 60 * 1000
 const EXTENSAO_SESSAO_MS = 10 * 60 * 1000
-const ANTECEDENCIA_ALERTA_MS = 10 * 60 * 1000
 const FUSO_HORARIO = 'America/Sao_Paulo'
 
 @Injectable()
@@ -76,43 +76,47 @@ export class ConsultaService {
     }
 
     async excluirConsulta(idPsicologo: number, idConsulta: number) {
-        const consulta = await this.prisma.consulta.findFirst({ where: { id_consulta: idConsulta, id_psicologo: idPsicologo } })
-        if (!consulta) throw new NotFoundException('Consulta não encontrada.')
-        this.validarForaDeAndamento(consulta)
-        await this.prisma.consulta.delete({ where: { id_consulta: idConsulta } })
-        return { sucesso: true, id_consulta: idConsulta }
+        return this.prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id_usuario FROM psicologo WHERE id_usuario = ${idPsicologo} FOR UPDATE`
+            const consulta = await tx.consulta.findFirst({ where: { id_consulta: idConsulta, id_psicologo: idPsicologo } })
+            if (!consulta) throw new NotFoundException('Consulta não encontrada.')
+            this.validarForaDeAndamento(consulta)
+            await tx.consulta.delete({ where: { id_consulta: idConsulta } })
+            return { sucesso: true, id_consulta: idConsulta }
+        })
     }
 
     async remarcarConsulta(idPsicologo: number, idConsulta: number, dto: AlterarConsultaDto) {
-        const consulta = await this.prisma.consulta.findFirst({ where: { id_consulta: idConsulta, id_psicologo: idPsicologo } })
-        if (!consulta) throw new NotFoundException('Consulta não encontrada.')
-        this.validarForaDeAndamento(consulta)
-        const inicio = new Date(dto.inicio)
-        const fim = new Date(inicio.getTime() + (consulta.fim.getTime() - consulta.inicio.getTime()))
-        const conflito = await this.prisma.consulta.findFirst({
-            where: { id_psicologo: idPsicologo, id_consulta: { not: idConsulta }, inicio: { lt: fim }, fim: { gt: inicio } },
+        return this.prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id_usuario FROM psicologo WHERE id_usuario = ${idPsicologo} FOR UPDATE`
+            const consulta = await tx.consulta.findFirst({ where: { id_consulta: idConsulta, id_psicologo: idPsicologo } })
+            if (!consulta) throw new NotFoundException('Consulta não encontrada.')
+            this.validarForaDeAndamento(consulta)
+            const inicio = new Date(dto.inicio)
+            const fim = new Date(inicio.getTime() + (consulta.fim.getTime() - consulta.inicio.getTime()))
+            const conflito = await tx.consulta.findFirst({
+                where: { id_psicologo: idPsicologo, id_consulta: { not: idConsulta }, inicio: { lt: fim }, fim: { gt: inicio } },
+            })
+            if (conflito) throw new ConflictException('Já existe uma consulta agendada neste horário.')
+            return tx.consulta.update({ where: { id_consulta: idConsulta }, data: { inicio, fim, valor_cobrado: dto.valor_cobrado ?? consulta.valor_cobrado }, include: { paciente: { select: { nome: true } } } })
         })
-        if (conflito) throw new ConflictException('Já existe uma consulta agendada neste horário.')
-        return this.prisma.consulta.update({ where: { id_consulta: idConsulta }, data: { inicio, fim, valor_cobrado: dto.valor_cobrado ?? consulta.valor_cobrado }, include: { paciente: { select: { nome: true } } } })
     }
 
-    private validarForaDeAndamento(consulta: { inicio: Date; fim: Date }) {
-        const agora = new Date()
-        if (agora >= consulta.inicio && agora < consulta.fim) throw new BadRequestException('Não é possível alterar ou excluir uma consulta em andamento.')
+    private validarForaDeAndamento(consulta: { status_sessao: string }) {
+        if (consulta.status_sessao !== 'AGENDADA') throw new BadRequestException('Somente consultas ainda não iniciadas podem ser alteradas ou excluídas.')
     }
 
     async consultarAgenda(idPsicologo: number, dto: ConsultarAgendaDto) {
-        return this.prisma.consulta.findMany({
+        const consultas = await this.prisma.consulta.findMany({
             where: {
                 id_psicologo: idPsicologo,
-                inicio: {
-                    gte: dto.data_inicio ? new Date(dto.data_inicio) : undefined,
-                    lte: dto.data_fim ? new Date(dto.data_fim) : undefined,
-                },
             },
             orderBy: { inicio: 'asc' },
             include: { paciente: { select: { nome: true } } },
         })
+        const de = dto.data_inicio ? new Date(dto.data_inicio).getTime() : -Infinity
+        const ate = dto.data_fim ? new Date(dto.data_fim).getTime() : Infinity
+        return projetarAgenda(consultas, Date.now()).filter((c) => c.inicio_previsto.getTime() >= de && c.inicio_previsto.getTime() <= ate)
     }
 
     async enviarLembrete(idPsicologo: number, idConsulta: number, dto: EnviarLembreteDto) {
@@ -160,67 +164,68 @@ export class ConsultaService {
         const consultas = await this.prisma.consulta.findMany({
             where: {
                 id_psicologo: idPsicologo,
-                inicio: { lte: agora },
-                fim: { gte: agora },
+                status_sessao: { in: ['EM_ANDAMENTO', 'PAUSADA'] },
             },
             orderBy: { inicio: 'asc' },
             include: { paciente: { select: { nome: true } } },
         })
 
-        return consultas.map((consulta) => {
-            const restanteMs = consulta.fim.getTime() - agora.getTime()
+        return projetarAgenda(consultas, agora.getTime())
+    }
 
-            return {
-                ...consulta,
-                minutos_restantes: Math.ceil(restanteMs / 60000),
-                alertar: restanteMs <= ANTECEDENCIA_ALERTA_MS,
+    iniciarConsulta(idPsicologo: number, idConsulta: number) {
+        return this.alterarSessao(idPsicologo, idConsulta, 'iniciar')
+    }
+
+    pausarConsulta(idPsicologo: number, idConsulta: number) {
+        return this.alterarSessao(idPsicologo, idConsulta, 'pausar')
+    }
+
+    retomarConsulta(idPsicologo: number, idConsulta: number) {
+        return this.alterarSessao(idPsicologo, idConsulta, 'retomar')
+    }
+
+    estenderConsulta(idPsicologo: number, idConsulta: number) {
+        return this.alterarSessao(idPsicologo, idConsulta, 'estender')
+    }
+
+    finalizarConsulta(idPsicologo: number, idConsulta: number) {
+        return this.alterarSessao(idPsicologo, idConsulta, 'finalizar')
+    }
+
+    private async alterarSessao(idPsicologo: number, idConsulta: number, acao: 'iniciar' | 'pausar' | 'retomar' | 'estender' | 'finalizar') {
+        return this.prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id_usuario FROM psicologo WHERE id_usuario = ${idPsicologo} FOR UPDATE`
+            const consulta = await tx.consulta.findFirst({ where: { id_consulta: idConsulta, id_psicologo: idPsicologo } })
+            if (!consulta) throw new NotFoundException('Consulta não encontrada.')
+            const agora = new Date()
+            const aberta = consulta.status_sessao === 'EM_ANDAMENTO' || consulta.status_sessao === 'PAUSADA'
+            if (acao === 'iniciar') {
+                if (consulta.status_sessao !== 'AGENDADA') throw new BadRequestException('Esta sessão já foi iniciada.')
+                const outra = await tx.consulta.findFirst({ where: { id_psicologo: idPsicologo, status_sessao: { in: ['EM_ANDAMENTO', 'PAUSADA'] } } })
+                if (outra) throw new ConflictException('Finalize a sessão atual antes de iniciar outro atendimento.')
+            } else if (!aberta) {
+                throw new BadRequestException('A sessão não está aberta.')
             }
-        })
-    }
+            if (acao === 'pausar' && consulta.status_sessao !== 'EM_ANDAMENTO') throw new BadRequestException('A sessão já está pausada.')
+            if (acao === 'retomar' && consulta.status_sessao !== 'PAUSADA') throw new BadRequestException('A sessão não está pausada.')
+            if (acao === 'estender' && consulta.extensao_minutos > 0) throw new BadRequestException('A sessão já foi estendida.')
 
-    async estenderConsulta(idPsicologo: number, idConsulta: number) {
-        const consulta = await this.prisma.consulta.findFirst({
-            where: {
-                id_consulta: idConsulta,
-                id_psicologo: idPsicologo,
-            },
-        })
-
-        if (!consulta) {
-            throw new NotFoundException('Consulta não encontrada.')
-        }
-
-        const agora = new Date()
-
-        if (agora < consulta.inicio || agora > consulta.fim) {
-            throw new BadRequestException('A consulta não está em andamento.')
-        }
-
-        if (consulta.fim.getTime() - consulta.inicio.getTime() > DURACAO_SESSAO_MS) {
-            throw new BadRequestException('A consulta já foi estendida.')
-        }
-
-        return this.prisma.consulta.update({
-            where: { id_consulta: idConsulta },
-            data: { fim: new Date(consulta.fim.getTime() + EXTENSAO_SESSAO_MS) },
-        })
-    }
-
-    async finalizarConsulta(idPsicologo: number, idConsulta: number) {
-        const consulta = await this.prisma.consulta.findFirst({
-            where: { id_consulta: idConsulta, id_psicologo: idPsicologo },
-        })
-        if (!consulta) throw new NotFoundException('Consulta não encontrada.')
-
-        const agora = new Date()
-        if (agora < consulta.inicio || agora >= consulta.fim) {
-            throw new BadRequestException('A consulta não está em andamento.')
-        }
-
-        return this.prisma.consulta.update({
-            where: { id_consulta: idConsulta },
-            data: { fim: agora },
-            include: { paciente: { select: { nome: true } } },
+            const encerrarPausa = (acao === 'retomar' || acao === 'finalizar') && consulta.pausada_em !== null
+            const status: SessaoTemporal['status_sessao'] = acao === 'pausar' ? 'PAUSADA' : acao === 'finalizar' ? 'FINALIZADA' : acao === 'estender' ? consulta.status_sessao : 'EM_ANDAMENTO'
+            const atualizada = await tx.consulta.update({
+                where: { id_consulta: idConsulta },
+                data: {
+                    status_sessao: status,
+                    iniciada_em: acao === 'iniciar' ? agora : consulta.iniciada_em,
+                    pausada_em: acao === 'pausar' ? agora : encerrarPausa ? null : consulta.pausada_em,
+                    finalizada_em: acao === 'finalizar' ? agora : consulta.finalizada_em,
+                    pausa_acumulada_ms: consulta.pausa_acumulada_ms + (encerrarPausa ? Math.max(0, agora.getTime() - consulta.pausada_em!.getTime()) : 0),
+                    extensao_minutos: acao === 'estender' ? EXTENSAO_SESSAO_MS / 60_000 : consulta.extensao_minutos,
+                },
+                include: { paciente: { select: { nome: true } } },
+            })
+            return projetarAgenda([atualizada], agora.getTime())[0]
         })
     }
 }

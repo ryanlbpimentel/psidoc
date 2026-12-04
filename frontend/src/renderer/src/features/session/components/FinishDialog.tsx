@@ -40,7 +40,7 @@ export function FinishDialog({ session, onClose, onConfirm }: FinishDialogProps)
         <CircleStop className="size-5" aria-hidden />
       </span>
       <h2 id="finish-title" className="mt-4 text-lead font-bold text-ink">Finalizar esta sessão agora?</h2>
-      <p className="mt-1.5 text-body text-muted">A sessão de {session.paciente.nome}, iniciada em {fmtDateBr(session.inicio)}, será encerrada antes do horário previsto. Esta ação não pode ser desfeita.</p>
+      <p className="mt-1.5 text-body text-muted">A sessão de {session.paciente.nome}, iniciada em {fmtDateBr(session.inicio)}, será encerrada e o próximo atendimento ficará disponível para início manual. Esta ação não pode ser desfeita.</p>
       {error && <Notice tone="error" className="mt-4"><p>{error}</p></Notice>}
       <div className="mt-5 flex justify-end gap-2.5">
         <Button variant="outline" onClick={close} disabled={busy}>Continuar sessão</Button>

@@ -1,21 +1,23 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, MessageCircle, Pencil, Trash2 } from 'lucide-react'
+import { ArrowRight, MessageCircle, Pencil, Trash2, Play } from 'lucide-react'
 import { Button } from '@/shared/components/ui/Button'
 import { cn } from '@/shared/lib/cn'
-import { durationMin, fmtRange, isOngoing } from '../lib/time'
+import { durationMin, fmtRange, fmtTime, isOngoing } from '../lib/time'
 import type { Consulta } from '../types'
 
 interface ConsultaRowProps {
   consulta: Consulta
-  now: number
   highlighted?: boolean
   onReminder: (consulta: Consulta) => void
   onEdit: (consulta: Consulta) => void
   onDelete: (consulta: Consulta) => void
+  onStart: (consulta: Consulta) => void
+  startDisabled: boolean
+  starting: boolean
 }
 
-export function ConsultaRow({ consulta, now, highlighted, onReminder, onEdit, onDelete }: ConsultaRowProps) {
-  const ongoing = isOngoing(consulta, now)
+export function ConsultaRow({ consulta, highlighted, onReminder, onEdit, onDelete, onStart, startDisabled, starting }: ConsultaRowProps) {
+  const ongoing = isOngoing(consulta)
   return (
     <li
       className={cn(
@@ -25,6 +27,7 @@ export function ConsultaRow({ consulta, now, highlighted, onReminder, onEdit, on
     >
       <div className="w-[108px] shrink-0">
         <p className="text-body font-bold text-brand-700">{fmtRange(consulta)}</p>
+        {consulta.inicio !== consulta.inicio_agendado && <p className="text-caption text-muted">Previsto · agendado {fmtTime(consulta.inicio_agendado)}</p>}
         <p className="text-caption text-muted">{durationMin(consulta)} minutos</p>
       </div>
       <span aria-hidden className="h-9 w-px shrink-0 bg-line" />
@@ -32,11 +35,13 @@ export function ConsultaRow({ consulta, now, highlighted, onReminder, onEdit, on
         <p className="truncate text-body font-bold text-ink">{consulta.paciente.nome}</p>
         <p className="truncate text-caption text-muted">{consulta.local}</p>
       </div>
-      {ongoing && <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-caption font-medium text-emerald-700">Em andamento</span>}
+      {ongoing && <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-caption font-medium text-emerald-700">{consulta.status_sessao === 'PAUSADA' ? 'Pausada' : 'Em andamento'}</span>}
+      {consulta.status_sessao === 'FINALIZADA' && <span className="text-caption text-muted">Finalizada</span>}
+      {consulta.status_sessao === 'AGENDADA' && <Button size="sm" disabled={startDisabled} loading={starting} onClick={() => onStart(consulta)} title={startDisabled ? 'Finalize a sessão aberta para iniciar outra.' : undefined}><Play className="size-4" aria-hidden /> Iniciar</Button>}
       <Button variant="outline" size="sm" onClick={() => onReminder(consulta)} className="shrink-0">
         <MessageCircle className="size-4" aria-hidden /> Enviar lembrete
       </Button>
-      {!ongoing && <>
+      {consulta.status_sessao === 'AGENDADA' && <>
         <Button variant="ghost" size="sm" onClick={() => onEdit(consulta)} aria-label={`Alterar data da sessão de ${consulta.paciente.nome}`}><Pencil className="size-4" aria-hidden /></Button>
         <Button variant="ghost" size="sm" onClick={() => onDelete(consulta)} aria-label={`Excluir sessão de ${consulta.paciente.nome}`}><Trash2 className="size-4" aria-hidden /></Button>
       </>}
