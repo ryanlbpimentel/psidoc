@@ -8,7 +8,7 @@ import {
 import * as bcrypt from 'bcrypt'
 import { Prisma, StatusPaciente } from '@prisma/client'
 import { PrismaService } from '@common/prisma/prisma.service'
-import { paginarPrisma } from '@common/pagination/pagination.util'
+import { extrairPaginacao, formatarPaginacao, paginarPrisma } from '@common/pagination/pagination.util'
 
 import { ConsultarPacienteDto } from './dto/consultar-paciente.dto'
 import { ConsultarSessoesPacienteDto } from './dto/consultar-sessoes-paciente.dto'
@@ -58,19 +58,40 @@ export class PacienteService {
             ]
         }
 
-        return paginarPrisma(
-            this.prisma.paciente,
-            {
+        const agora = new Date()
+        const { skip, take, pagina, limite } = extrairPaginacao(dto)
+
+        const [total, pacientes] = await Promise.all([
+            this.prisma.paciente.count({ where }),
+            this.prisma.paciente.findMany({
                 where,
                 orderBy: { nome: 'asc' },
+                skip,
+                take,
                 include: {
                     endereco: {
                         select: { municipio: true, estado: true },
                     },
+                    consultas: {
+                        where: {
+                            id_psicologo: idPsicologo,
+                            status_sessao: 'AGENDADA',
+                            inicio: { gte: agora },
+                        },
+                        orderBy: [{ inicio: 'asc' }, { id_consulta: 'asc' }],
+                        take: 1,
+                        select: { inicio: true },
+                    },
                 },
-            },
-            dto,
-        )
+            }),
+        ])
+
+        const itens = pacientes.map(({ consultas, ...paciente }) => ({
+            ...paciente,
+            proxima_sessao: consultas[0]?.inicio ?? null,
+        }))
+
+        return formatarPaginacao(itens, total, pagina, limite)
     }
 
     async consultarPacientePorId(idPsicologo: number, idPaciente: number) {

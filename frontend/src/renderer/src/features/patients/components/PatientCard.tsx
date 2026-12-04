@@ -24,7 +24,7 @@ export function PatientCard({ patient }: { patient: Patient }) {
         </div>
       </div>
 
-      {/* Agenda e financeiro ainda não existem no back: só aparecem se a API mandar esses campos. */}
+      {/* Exibe os indicadores disponíveis na resposta da listagem. */}
       {(patient.proxima_sessao !== undefined || patient.financeiro) && (
         <dl className="mt-4 space-y-2.5 border-t border-line pt-4 text-caption">
           {patient.proxima_sessao !== undefined && (

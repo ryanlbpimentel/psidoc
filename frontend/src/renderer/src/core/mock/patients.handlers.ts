@@ -59,12 +59,22 @@ function validatePatient(body: Record<string, unknown>, partial: boolean) {
 }
 
 function listPatients(req: MockRequest): MockResult {
-  requireRole(req, 'PSICOLOGO')
+  const me = String(requireRole(req, 'PSICOLOGO').sub)
   const status = req.query.status as PatientStatus | undefined // sem status = todos, como no back
   const busca = fold(req.query.busca ?? '').trim()
   const buscaDigits = onlyDigits(busca)
   const page = Math.max(1, Number(req.query.pagina ?? req.query.page ?? 1))
   const pageSize = Math.max(1, Number(req.query.limite ?? req.query.pageSize ?? 6))
+  const agora = Date.now()
+  const proximasSessoes = new Map<string, string>()
+  for (const consulta of readConsultas()) {
+    if (consulta.id_psicologo !== me && consulta.id_psicologo !== '*') continue
+    if (consulta.status_sessao !== 'AGENDADA' || Date.parse(consulta.inicio) < agora) continue
+    const proxima = proximasSessoes.get(consulta.id_paciente)
+    if (!proxima || Date.parse(consulta.inicio) < Date.parse(proxima)) {
+      proximasSessoes.set(consulta.id_paciente, consulta.inicio)
+    }
+  }
 
   const all = readPatients()
   const filtered = all
@@ -79,7 +89,10 @@ function listPatients(req: MockRequest): MockResult {
   return {
     status: 200,
     data: {
-      items: filtered.slice((page - 1) * pageSize, page * pageSize).map(toPatient),
+      items: filtered.slice((page - 1) * pageSize, page * pageSize).map((patient) => ({
+        ...toPatient(patient),
+        proxima_sessao: proximasSessoes.get(patient.id) ?? null,
+      })),
       total: filtered.length,
       page,
       pageSize,
