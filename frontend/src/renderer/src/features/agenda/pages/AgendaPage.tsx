@@ -5,6 +5,7 @@ import { Notice } from '@/shared/components/ui/Notice'
 import { PickerField } from '@/shared/components/ui/PickerField'
 import { StateCard } from '@/shared/components/StateCard'
 import { useNow } from '@/shared/hooks/useNow'
+import { useSessions } from '@/features/session/SessionProvider'
 import { ConsultaRow } from '../components/ConsultaRow'
 import { NewConsultaDialog } from '../components/NewConsultaDialog'
 import { ReminderDialog } from '../components/ReminderDialog'
@@ -22,7 +23,8 @@ interface Period {
 const defaultPeriod = (): Period => ({ from: todayYmd(), to: addDays(todayYmd(), 1) })
 
 export function AgendaPage() {
-  const now = useNow(30_000)
+  const now = useNow(1_000)
+  const { refresh: refreshSessions } = useSessions()
   const [applied, setApplied] = useState<Period>(defaultPeriod)
   const [draft, setDraft] = useState<Period>(defaultPeriod)
   const [periodError, setPeriodError] = useState<string | null>(null)
@@ -74,6 +76,7 @@ export function AgendaPage() {
     setDraft(next)
     setApplied(next)
     setReloadKey((k) => k + 1)
+    void refreshSessions()
   }
 
   const today = toYmd(new Date(now))
@@ -164,7 +167,7 @@ export function AgendaPage() {
 
       <NewConsultaDialog open={creating} defaultDate={applied.from > today ? applied.from : today} onClose={() => setCreating(false)} onCreated={handleCreated} />
       <ReminderDialog consulta={reminderFor} onClose={() => setReminderFor(null)} />
-      <ManageConsultaDialog consulta={managing?.consulta ?? null} action={managing?.action ?? 'edit'} onClose={() => setManaging(null)} onChanged={() => { setCreated(null); setReloadKey((key) => key + 1) }} />
+      <ManageConsultaDialog consulta={managing?.consulta ?? null} action={managing?.action ?? 'edit'} onClose={() => setManaging(null)} onChanged={() => { setCreated(null); setReloadKey((key) => key + 1); void refreshSessions() }} />
     </div>
   )
 }

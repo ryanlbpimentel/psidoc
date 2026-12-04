@@ -26,6 +26,10 @@ export function SessionPage() {
   const [extendError, setExtendError] = useState<ExtendError | null>(null)
   const [finishing, setFinishing] = useState(false)
 
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
   // Ao sair da tela, esquece o aviso de "sessão encerrada".
   useEffect(() => () => dismissEnded(), [dismissEnded])
 

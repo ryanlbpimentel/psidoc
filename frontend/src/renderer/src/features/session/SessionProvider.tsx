@@ -3,6 +3,7 @@ import { consultaService } from '@/features/agenda/services/consulta.service'
 import type { Sessao } from '@/features/agenda/types'
 
 const POLL_MS = 30_000
+const LOOKAHEAD_MS = 24 * 60 * 60_000
 
 interface SessionContextValue {
   /** Consultas acontecendo agora (normalmente 0 ou 1; pode haver 2 se uma extensão invadir a próxima consulta). */
@@ -19,17 +20,34 @@ interface SessionContextValue {
 
 const SessionContext = createContext<SessionContextValue | null>(null)
 
-/** Mantém a sessão em andamento atualizada em qualquer tela (consulta o back a cada 30 s e ao voltar para a janela). */
+/** Atualiza no início e fim previstos, a cada 30 s e ao voltar para a janela. */
 export function SessionProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
   const [sessions, setSessions] = useState<Sessao[]>([])
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
   const [lastEnded, setLastEnded] = useState<Sessao | null>(null)
+  const [nextStart, setNextStart] = useState<number | null>(null)
   const previous = useRef<Sessao[]>([])
+  const requestId = useRef(0)
 
   const refresh = useCallback(async () => {
+    const currentRequest = ++requestId.current
+    const now = Date.now()
+    // A agenda inclui consultas futuras, que /em-andamento ainda não retorna.
+    // Esta busca não bloqueia a exibição da sessão em andamento.
+    void consultaService.list({ from: new Date(now).toISOString(), to: new Date(now + LOOKAHEAD_MS).toISOString() })
+      .then((consultas) => {
+        if (currentRequest !== requestId.current) return
+        const starts = consultas.map((consulta) => new Date(consulta.inicio).getTime()).filter((inicio) => inicio > now)
+        setNextStart(starts.length > 0 ? Math.min(...starts) : null)
+      })
+      .catch(() => {
+        // Preserva o início conhecido; o polling tenta novamente se a agenda falhar.
+      })
+
     try {
       const next = await consultaService.ongoing()
+      if (currentRequest !== requestId.current) return
       const ids = new Set(next.map((s) => s.id))
       const ended = previous.current.find((s) => !ids.has(s.id) && new Date(s.fim).getTime() <= Date.now() + 60_000)
       if (ended) setLastEnded(ended)
@@ -37,9 +55,9 @@ export function SessionProvider({ enabled, children }: { enabled: boolean; child
       setSessions(next)
       setFailed(false)
     } catch {
-      setFailed(true) // mantém o último estado conhecido; a próxima rodada tenta de novo
+      if (currentRequest === requestId.current) setFailed(true) // mantém o último estado conhecido
     } finally {
-      setLoaded(true)
+      if (currentRequest === requestId.current) setLoaded(true)
     }
   }, [])
 
@@ -51,11 +69,19 @@ export function SessionProvider({ enabled, children }: { enabled: boolean; child
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('focus', onVisible)
     return () => {
+      requestId.current += 1
       clearInterval(id)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', onVisible)
     }
   }, [enabled, refresh])
+
+  // Confirma o início com o back sem esperar a próxima consulta periódica.
+  useEffect(() => {
+    if (!enabled || nextStart === null) return
+    const timeout = setTimeout(() => void refresh(), Math.max(0, nextStart - Date.now() + 250))
+    return () => clearTimeout(timeout)
+  }, [enabled, nextStart, refresh])
 
   // Ao chegar a hora de terminar, confirma com o back em vez de esperar a próxima rodada.
   useEffect(() => {
