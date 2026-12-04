@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactElement } from 'react'
 import { CloudOff, ReceiptText, RefreshCw, UserSearch } from 'lucide-react'
 import { PatientCombobox, type PatientOption } from '@/features/agenda/components/PatientCombobox'
 import { fmtDateBr, fmtRange, fmtYmdBr } from '@/features/agenda/lib/time'
@@ -9,11 +9,26 @@ import { formatBRL } from '@/shared/lib/format'
 import { FinanceiroHeader, StatusBadge } from '../components/FinanceiroHeader'
 import { RegistrarPagamentoDialog } from '../components/RegistrarPagamentoDialog'
 import { RegistrarParcelaDialog } from '../components/RegistrarParcelaDialog'
+import { PendenciasFinanceiras } from '../components/PendenciasFinanceiras'
 import { financeiroService } from '../services/financeiro.service'
 import type { PacotePaciente, PagamentoSessao, Parcela } from '../types'
 
-export function PagamentosPage() {
+export function PagamentosPage(): ReactElement {
   useBreadcrumbs([{ label: 'Financeiro', to: '/financeiro' }, { label: 'Pagamentos' }])
+  const [visao, setVisao] = useState<'pendencias' | 'paciente'>('pendencias')
+  return (
+    <div className="mx-auto max-w-[1100px]">
+      <FinanceiroHeader title="Pagamentos" subtitle="Acompanhe cobranças vencidas, pagamentos futuros e o financeiro de cada paciente." />
+      <div role="group" aria-label="Visualização dos pagamentos" className="mt-5 flex flex-wrap gap-2">
+        <Button variant={visao === 'pendencias' ? 'primary' : 'outline'} aria-pressed={visao === 'pendencias'} onClick={() => setVisao('pendencias')}>Pendências</Button>
+        <Button variant={visao === 'paciente' ? 'primary' : 'outline'} aria-pressed={visao === 'paciente'} onClick={() => setVisao('paciente')}>Por paciente</Button>
+      </div>
+      {visao === 'pendencias' ? <PendenciasFinanceiras /> : <PagamentosPorPaciente />}
+    </div>
+  )
+}
+
+function PagamentosPorPaciente(): ReactElement {
   const [paciente, setPaciente] = useState<PatientOption | null>(null)
   const [items, setItems] = useState<PagamentoSessao[]>([])
   const [pacotes, setPacotes] = useState<PacotePaciente[]>([])
@@ -52,9 +67,7 @@ export function PagamentosPage() {
   const parcelas = pacotes.flatMap((pacote) => pacote.parcelas.map((parcela) => ({ pacote, parcela })))
 
   return (
-    <div className="mx-auto max-w-[1100px]">
-      <FinanceiroHeader title="Pagamentos por paciente" subtitle="Consulte as sessões pagas e pendentes do paciente selecionado." />
-
+    <div>
       <section aria-label="Paciente" className="mt-5 rounded-2xl border border-line bg-surface p-5">
         <div className="max-w-[380px]">
           <PatientCombobox value={paciente} onChange={onPacienteChange} />

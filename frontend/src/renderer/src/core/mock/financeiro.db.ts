@@ -34,6 +34,7 @@ export interface DbParcela {
 
 /** Pacote atribuído a um paciente, com as parcelas (US35). */
 export interface DbPacotePaciente {
+  id_psicologo?: string
   id_pacote_paciente: number
   id_paciente: string
   id_pacote: number
@@ -97,6 +98,7 @@ function seed() {
   const atribuidos: DbPacotePaciente[] = [
     {
       id_pacote_paciente: 1, id_paciente: 'p-ana', id_pacote: 1, valor_total: 800,
+      id_psicologo: '*',
       parcelas: [
         { numero: 1, vencimento: ymd(-1), valor: 400, status: 'PAGA', pago_em: new Date(`${ymd(-1)}T12:00:00`).toISOString(), forma_pagamento: 'PIX' },
         { numero: 2, vencimento: ymd(0), valor: 400, status: 'PENDENTE' }

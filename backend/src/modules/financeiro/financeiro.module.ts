@@ -8,11 +8,12 @@ import { FinanceiroService } from './financeiro.service'
 import { PagamentoService } from './pagamentos/pagamento.service'
 import { FaturamentoService } from './faturamento/faturamento.service'
 import { PacoteService } from './pacotes/pacote.service'
+import { PendenciasService } from './pendencias/pendencias.service'
 
 @Module({
     imports: [PrismaModule, UserModule],
     controllers: [FinanceiroController],
-    providers: [FinanceiroService, PagamentoService, FaturamentoService, PacoteService, JwtAuthGuard, RoleGuard],
+    providers: [FinanceiroService, PagamentoService, FaturamentoService, PacoteService, PendenciasService, JwtAuthGuard, RoleGuard],
     exports: [PagamentoService],
 })
 export class FinanceiroModule { }

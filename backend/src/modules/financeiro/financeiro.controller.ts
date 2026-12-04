@@ -12,6 +12,7 @@ import { ConsultarFaturamentoDto, ConsultarPagamentosDto } from './dto/consultar
 import { RegistrarPagamentoDto } from './dto/registrar-pagamento.dto'
 import { RegistrarParcelaDto } from './dto/registrar-parcela.dto'
 import { FinanceiroService } from './financeiro.service'
+import { ConsultarPendenciasDto } from './dto/consultar-pendencias.dto'
 
 @ApiTags('Financeiro')
 @ApiBearerAuth()
@@ -20,6 +21,12 @@ import { FinanceiroService } from './financeiro.service'
 @Controller('financeiro')
 export class FinanceiroController {
     constructor(private readonly financeiroService: FinanceiroService) {}
+
+    @Get('pendencias')
+    @ApiOperation({ summary: 'Lista cobranças vencidas ou em aberto, com filtros, agrupamento e paginação' })
+    pendencias(@CurrentUser() usuario: JwtPayload, @Query() dto: ConsultarPendenciasDto) {
+        return this.financeiroService.pendencias(usuario.id_usuario, dto)
+    }
 
     @Get('pagamentos')
     @ApiOperation({ summary: 'Lista pagamentos e consultas de um paciente do psicólogo' })

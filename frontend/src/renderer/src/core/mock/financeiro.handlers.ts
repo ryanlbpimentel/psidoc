@@ -6,6 +6,8 @@ import {
 import { MockHttpError, requireRole, type MockRequest, type MockResult, type MockRoute } from './http'
 import { readPatients } from './patients.db'
 import { itemPagamento, pagamentoOf, prepararBaixa, prepararPagamento, salvarPagamento } from './pagamento'
+import { agrupamentoPendencias, dataFinanceira } from '@/features/financeiro/lib/pendencias'
+import type { PendenciaFinanceira, TipoPendencia } from '@/features/financeiro/types'
 
 /**
  * Rotas locais do financeiro para o modo mock.
@@ -19,6 +21,64 @@ import { itemPagamento, pagamentoOf, prepararBaixa, prepararPagamento, salvarPag
 const owner = (req: MockRequest) => String(requireRole(req, 'PSICOLOGO').sub)
 const mine = (c: DbConsulta, id: string) => c.id_psicologo === '*' || c.id_psicologo === id
 const STATUS: StatusPagamento[] = ['PAGA', 'PENDENTE']
+
+function listPendencias(req: MockRequest): MockResult {
+  const me = owner(req)
+  const pagina = Number(req.query.pagina ?? 1)
+  const limite = Number(req.query.limite ?? 10)
+  const situacao = req.query.situacao ?? 'VENCIDAS'
+  const busca = (req.query.busca ?? '').trim()
+  const tipo = req.query.tipo
+  if (!Number.isInteger(pagina) || pagina < 1 || !Number.isInteger(limite) || limite < 1 || limite > 100) throw new MockHttpError(400, 'Paginação inválida.')
+  if (!['VENCIDAS', 'EM_ABERTO'].includes(situacao) || (tipo !== undefined && !['SESSAO', 'PARCELA_SESSAO', 'PARCELA_PACOTE'].includes(tipo)) || busca.length > 100) throw new MockHttpError(400, 'Filtros inválidos.')
+  // O mock aceita também os identificadores de demonstração (p-ana etc.).
+  if (req.query.id_paciente !== undefined && !/^(?:[1-9]\d*|p-[\w-]+)$/.test(req.query.id_paciente)) throw new MockHttpError(400, 'Paciente inválido.')
+  const hoje = dataFinanceira()
+  const pacientes = readPatients()
+  const pagamentos = readPagamentos() // Inicializa os dados de demonstração antes de consultar as sessões.
+  const consultas = readConsultas()
+  const cobrancas: (PendenciaFinanceira & { ordem: number })[] = []
+  const adicionar = (origem: TipoPendencia, id: string, ordem: number, idPaciente: string, descricao: string, vencimento: string, valor: number, prevista: boolean, idConsulta: string | null, idParcela: string | null, numeroParcela: number | null = null): void => {
+    const paciente = pacientes.find((p) => p.id === idPaciente)
+    if (!paciente || valor <= 0 || (situacao === 'VENCIDAS' && (prevista || vencimento >= hoje))) return
+    cobrancas.push({ id: `${origem}:${id}`, tipo: origem, id_consulta: idConsulta, id_parcela: idParcela, numero_parcela: numeroParcela, paciente: { id: paciente.id, nome: paciente.nome }, descricao, vencimento, valor, prevista, ordem })
+  }
+  for (const consulta of consultas.filter((c) => mine(c, me) && !c.id_pacote_paciente)) {
+    const pagamento = pagamentos.find((p) => p.id_consulta === consulta.id_consulta)
+    const prevista = consulta.status_sessao !== 'FINALIZADA'
+    if (pagamento?.parcelas?.length) {
+      for (const parcela of pagamento.parcelas.filter((p) => p.status === 'PENDENTE')) adicionar('PARCELA_SESSAO', parcela.id, Number(parcela.id) || parcela.numero, consulta.id_paciente, `Parcela ${parcela.numero} da sessão`, parcela.vencimento, parcela.valor, prevista, String(consulta.id_consulta), parcela.id, parcela.numero)
+    } else if (pagamento?.status_pagamento !== 'PAGA') {
+      adicionar('SESSAO', String(consulta.id_consulta), consulta.id_consulta, consulta.id_paciente, 'Sessão avulsa', dataFinanceira(new Date(consulta.inicio)), consulta.valor_cobrado ?? pagamento?.valor ?? 200, prevista, String(consulta.id_consulta), null)
+    }
+  }
+  const pacotes = readPacotes()
+  for (const atribuicao of readPacotesPaciente()) {
+    const proprietario = atribuicao.id_psicologo
+    if (proprietario ? proprietario !== '*' && proprietario !== me : !consultas.some((c) => c.id_pacote_paciente === String(atribuicao.id_pacote_paciente) && mine(c, me))) continue
+    const nome = pacotes.find((p) => p.id_pacote === atribuicao.id_pacote)?.nome ?? 'Pacote'
+    for (const parcela of atribuicao.parcelas.filter((p) => p.status === 'PENDENTE')) {
+      const id = String(parcela.id_parcela ?? `${atribuicao.id_pacote_paciente}-${parcela.numero}`)
+      adicionar('PARCELA_PACOTE', id, Number(id) || atribuicao.id_pacote_paciente * 100 + parcela.numero, atribuicao.id_paciente, `${nome} · parcela ${parcela.numero}`, parcela.vencimento, parcela.valor, false, null, id, parcela.numero)
+    }
+  }
+  const filtradas = cobrancas.filter((c) => (!tipo || c.tipo === tipo) && (!req.query.id_paciente || c.paciente.id === req.query.id_paciente) && c.paciente.nome.toLowerCase().includes(busca.toLowerCase()))
+    .sort((a, b) => a.vencimento.localeCompare(b.vencimento) || a.tipo.localeCompare(b.tipo) || a.ordem - b.ordem || a.id.localeCompare(b.id))
+  const somar = (predicate: (c: PendenciaFinanceira) => boolean): number => filtradas.filter(predicate).reduce((total, c) => total + Math.round(c.valor * 100), 0) / 100
+  return { status: 200, data: {
+    itens: filtradas.slice((pagina - 1) * limite, pagina * limite).map((item) => ({
+      id: item.id, tipo: item.tipo, id_consulta: item.id_consulta, id_parcela: item.id_parcela, numero_parcela: item.numero_parcela,
+      paciente: item.paciente, descricao: item.descricao, vencimento: item.vencimento, valor: item.valor, prevista: item.prevista,
+    })),
+    total: filtradas.length, pagina, limite, total_paginas: Math.max(1, Math.ceil(filtradas.length / limite)),
+    hoje, agrupamento: agrupamentoPendencias(filtradas.map((c) => c.vencimento)),
+    resumo: {
+      pacientes: new Set(filtradas.map((c) => c.paciente.id)).size,
+      valor_total: somar(() => true), valor_vencido: somar((c) => c.vencimento < hoje && !c.prevista),
+      valor_hoje: somar((c) => c.vencimento === hoje), valor_futuro: somar((c) => c.vencimento > hoje), valor_previsto: somar((c) => c.prevista),
+    },
+  } }
+}
 
 function listPagamentos(req: MockRequest): MockResult {
   const me = owner(req)
@@ -131,7 +191,7 @@ function atribuirPacote(req: MockRequest): MockResult {
     due.setDate(Math.min(day, new Date(due.getFullYear(), due.getMonth() + 1, 0).getDate()))
     return { id_parcela: `${id}-${index + 1}`, numero: index + 1, vencimento: `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(due.getDate()).padStart(2, '0')}`, valor: (base + (index < rest ? 1 : 0)) / 100, status: 'PENDENTE' as const, pago_em: null, forma_pagamento: null }
   })
-  const created = { id_pacote_paciente: id, id_paciente: idPaciente, id_pacote: idPacote, valor_total: pacote.valor_total, parcelas }
+  const created = { id_pacote_paciente: id, id_psicologo: owner(req), id_paciente: idPaciente, id_pacote: idPacote, valor_total: pacote.valor_total, parcelas }
   const valorSessao = Math.round((pacote.valor_total / pacote.quantidade_sessoes) * 100) / 100
   writeConsultas([...consultas, ...previstos.map((item, index) => ({ id_consulta: Math.max(0, ...consultas.map((consulta) => consulta.id_consulta)) + index + 1, id_psicologo: owner(req), status_sessao: 'AGENDADA' as const, id_paciente: idPaciente, inicio: item.inicio.toISOString(), fim: new Date(item.inicio.getTime() + 60 * 60_000).toISOString(), local: item.local, id_pacote_paciente: String(id), valor_cobrado: valorSessao }))])
   writePacotesPaciente([...all, created])
@@ -222,6 +282,7 @@ function pacotesDoPaciente(req: MockRequest, [idPaciente]: string[]): MockResult
 }
 
 export const financeiroRoutes: MockRoute[] = [
+  { method: 'GET', pattern: /^\/financeiro\/pendencias$/, handler: listPendencias },
   { method: 'GET', pattern: /^\/financeiro\/pagamentos\/sessao\/([^/]+)$/, handler: consultarPagamento },
   { method: 'PATCH', pattern: /^\/financeiro\/pagamentos\/([^/]+)\/parcelas\/([^/]+)$/, handler: registrarParcelaSessao },
   { method: 'GET', pattern: /^\/financeiro\/pagamentos$/, handler: listPagamentos },

@@ -2,6 +2,50 @@ export type StatusPagamento = 'PAGA' | 'PENDENTE'
 export type StatusPagamentoSessao = StatusPagamento | 'PARCIALMENTE_PAGA'
 export type ModalidadeCobranca = 'UNICA' | 'PARCELADA'
 
+export type SituacaoPendencia = 'VENCIDAS' | 'EM_ABERTO'
+export type TipoPendencia = 'SESSAO' | 'PARCELA_SESSAO' | 'PARCELA_PACOTE'
+export type AgrupamentoPendencias = 'MES' | 'SEMANA' | 'DIA'
+
+export interface ConsultarPendenciasInput {
+  situacao?: SituacaoPendencia
+  busca?: string
+  id_paciente?: string
+  tipo?: TipoPendencia
+  pagina?: number
+  limite?: number
+}
+
+export interface PendenciaFinanceira {
+  id: string
+  tipo: TipoPendencia
+  id_consulta: string | null
+  id_parcela: string | null
+  numero_parcela: number | null
+  paciente: { id: string; nome: string }
+  descricao: string
+  vencimento: string
+  valor: number
+  prevista: boolean
+}
+
+export interface PaginaPendencias {
+  itens: PendenciaFinanceira[]
+  total: number
+  pagina: number
+  limite: number
+  total_paginas: number
+  hoje: string
+  agrupamento: AgrupamentoPendencias
+  resumo: {
+    pacientes: number
+    valor_total: number
+    valor_vencido: number
+    valor_hoje: number
+    valor_futuro: number
+    valor_previsto: number
+  }
+}
+
 export interface RegistrarPagamentoInput {
   forma_pagamento: FormaPagamento
   modalidade_cobranca: ModalidadeCobranca

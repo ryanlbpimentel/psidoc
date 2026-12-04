@@ -7,6 +7,8 @@ import { RegistrarParcelaDto } from './dto/registrar-parcela.dto'
 import { PagamentoService } from './pagamentos/pagamento.service'
 import { FaturamentoService } from './faturamento/faturamento.service'
 import { PacoteService } from './pacotes/pacote.service'
+import { ConsultarPendenciasDto } from './dto/consultar-pendencias.dto'
+import { PendenciasService } from './pendencias/pendencias.service'
 
 // Facade: ponto único de entrada do módulo; o controller não conhece os services internos.
 @Injectable()
@@ -15,10 +17,15 @@ export class FinanceiroService {
         private readonly pagamentoService: PagamentoService,
         private readonly faturamentoService: FaturamentoService,
         private readonly pacoteService: PacoteService,
+        private readonly pendenciasService: PendenciasService,
     ) { }
 
     pagamentos(idPsicologo: number, idPaciente: number) {
         return this.pagamentoService.pagamentos(idPsicologo, idPaciente)
+    }
+
+    pendencias(idPsicologo: number, dto: ConsultarPendenciasDto) {
+        return this.pendenciasService.pendencias(idPsicologo, dto)
     }
 
     pagamentoSessao(idPsicologo: number, idConsulta: number) {

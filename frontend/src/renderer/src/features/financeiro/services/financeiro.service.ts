@@ -1,5 +1,11 @@
 import { api } from '@/core/http/api'
-import type { Faturamento, FormaPagamento, ModalidadeCobranca, Pacote, PacotePaciente, PagamentoSessao, Parcela, RegistrarPagamentoInput, StatusPagamento, StatusPagamentoSessao } from '../types'
+import type { ConsultarPendenciasInput, Faturamento, FormaPagamento, ModalidadeCobranca, Pacote, PacotePaciente, PagamentoSessao, PaginaPendencias, Parcela, PendenciaFinanceira, RegistrarPagamentoInput, StatusPagamento, StatusPagamentoSessao } from '../types'
+
+type RawPendencia = Omit<PendenciaFinanceira, 'id_consulta' | 'id_parcela' | 'paciente'> & {
+  id_consulta: number | string | null
+  id_parcela: number | string | null
+  paciente: { id: number | string; nome: string }
+}
 
 export interface RawPagamento {
   id_consulta: number | string
@@ -53,6 +59,25 @@ const mapPacote = (r: RawPacote): Pacote => ({ id: String(r.id_pacote), nome: r.
 const apiId = (id: string) => (/^\d+$/.test(id) ? Number(id) : id)
 
 export const financeiroService = {
+  async pendencias(params: ConsultarPendenciasInput, signal?: AbortSignal): Promise<PaginaPendencias> {
+    const { data } = await api.get<Omit<PaginaPendencias, 'itens'> & { itens: RawPendencia[] }>('/financeiro/pendencias', { params, signal })
+    return {
+      ...data,
+      itens: data.itens.map((item) => ({
+        id: item.id,
+        tipo: item.tipo,
+        id_consulta: item.id_consulta === null ? null : String(item.id_consulta),
+        id_parcela: item.id_parcela === null ? null : String(item.id_parcela),
+        numero_parcela: item.numero_parcela,
+        paciente: { id: String(item.paciente.id), nome: item.paciente.nome },
+        descricao: item.descricao,
+        vencimento: item.vencimento,
+        valor: Number(item.valor),
+        prevista: item.prevista,
+      })),
+    }
+  },
+
   /** GET /financeiro/pagamentos?id_paciente */
   async pagamentos(pacienteId: string): Promise<PagamentoSessao[]> {
     const { data } = await api.get<RawPagamento[]>('/financeiro/pagamentos', { params: { id_paciente: pacienteId } })
