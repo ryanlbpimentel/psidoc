@@ -55,8 +55,8 @@ const apiId = (id: string) => (/^\d+$/.test(id) ? Number(id) : id)
 
 export const consultaService = {
   /** GET /consulta?data_inicio&data_fim — sem período o back devolve TODAS, por isso sempre enviamos um. */
-  async list(period: { from: string; to: string }): Promise<Consulta[]> {
-    const { data } = await api.get<RawConsulta[]>('/consulta', { params: { data_inicio: period.from, data_fim: period.to } })
+  async list(period: { from: string; to: string; referencia?: 'PREVISTA' | 'AGENDADA' }, signal?: AbortSignal): Promise<Consulta[]> {
+    const { data } = await api.get<RawConsulta[]>('/consulta', { params: { data_inicio: period.from, data_fim: period.to, referencia: period.referencia }, signal })
     return data.map(map)
   },
 

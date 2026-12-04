@@ -130,16 +130,21 @@ export class ConsultaService {
     }
 
     async consultarAgenda(idPsicologo: number, dto: ConsultarAgendaDto) {
+        const de = dto.data_inicio ? new Date(dto.data_inicio).getTime() : -Infinity
+        const ate = dto.data_fim ? new Date(dto.data_fim).getTime() : Infinity
+        if (de > ate) throw new BadRequestException('A data inicial não pode ser posterior à data final.')
+        const agendada = dto.referencia === 'AGENDADA'
         const consultas = await this.prisma.consulta.findMany({
             where: {
                 id_psicologo: idPsicologo,
+                inicio: agendada && dto.data_fim ? { lte: new Date(dto.data_fim) } : undefined,
+                fim: agendada && dto.data_inicio ? { gt: new Date(dto.data_inicio) } : undefined,
             },
             orderBy: { inicio: 'asc' },
             include: { paciente: { select: { nome: true } } },
         })
-        const de = dto.data_inicio ? new Date(dto.data_inicio).getTime() : -Infinity
-        const ate = dto.data_fim ? new Date(dto.data_fim).getTime() : Infinity
-        return projetarAgenda(consultas, Date.now()).filter((c) => c.inicio_previsto.getTime() >= de && c.inicio_previsto.getTime() <= ate)
+        const projetadas = projetarAgenda(consultas, Date.now())
+        return agendada ? projetadas : projetadas.filter((c) => c.inicio_previsto.getTime() >= de && c.inicio_previsto.getTime() <= ate)
     }
 
     enviarLembrete(idPsicologo: number, idConsulta: number, dto: EnviarLembreteDto) {

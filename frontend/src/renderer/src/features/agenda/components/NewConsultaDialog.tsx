@@ -22,11 +22,12 @@ import { PatientCombobox } from './PatientCombobox'
 interface NewConsultaDialogProps {
   open: boolean
   defaultDate: string // AAAA-MM-DD
+  defaultTime?: string // HH:mm; preenchido ao clicar na grade.
   onClose: () => void
   onCreated: (consulta: Consulta) => void
 }
 
-export function NewConsultaDialog({ open, defaultDate, onClose, onCreated }: NewConsultaDialogProps) {
+export function NewConsultaDialog({ open, defaultDate, defaultTime = '', onClose, onCreated }: NewConsultaDialogProps) {
   const [conflict, setConflict] = useState<ConflictInfo | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
   const [pacotes, setPacotes] = useState<PacotePaciente[]>([])
@@ -36,18 +37,18 @@ export function NewConsultaDialog({ open, defaultDate, onClose, onCreated }: New
     formState: { errors, isSubmitting }
   } = useForm<ConsultaValues>({
     resolver: zodResolver(consultaSchema),
-    defaultValues: { paciente: null, data: defaultDate, hora: '', local: '', valor: 'R$ 200,00' }
+    defaultValues: { paciente: null, data: defaultDate, hora: defaultTime, local: '', valor: 'R$ 200,00' }
   })
 
   useEffect(() => {
     if (open) {
-      reset({ paciente: null, data: defaultDate, hora: '', local: '', valor: 'R$ 200,00' })
+      reset({ paciente: null, data: defaultDate, hora: defaultTime, local: '', valor: 'R$ 200,00' })
       setConflict(null)
       setServerError(null)
       setPacotes([])
       setPacoteId('')
     }
-  }, [open, defaultDate, reset])
+  }, [open, defaultDate, defaultTime, reset])
 
   const [data, hora] = watch(['data', 'hora'])
   const pacienteId = watch('paciente')?.id

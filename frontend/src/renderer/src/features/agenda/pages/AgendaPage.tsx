@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CalendarSearch, CloudOff, Funnel, Plus, RefreshCw } from 'lucide-react'
 import { Button } from '@/shared/components/ui/Button'
@@ -12,6 +12,9 @@ import { NewConsultaDialog } from '../components/NewConsultaDialog'
 import { ReminderDialog } from '../components/ReminderDialog'
 import { ManageConsultaDialog } from '../components/ManageConsultaDialog'
 import { ChangeLocationDialog } from '../components/ChangeLocationDialog'
+import { AgendaCalendar } from '../components/AgendaCalendar'
+import { ConsultaDetailsDialog } from '../components/ConsultaDetailsDialog'
+import type { CalendarMode, CalendarSlot } from '../lib/calendar'
 import { addDays, dayKey, endOfDayIso, fmtDateBr, fmtDayHeader, fmtPeriod, fmtRange, fmtYmdBr, groupByDay, startOfDayIso, toYmd, todayYmd } from '../lib/time'
 import { consultaService } from '../services/consulta.service'
 import { projectAgenda } from '../lib/time'
@@ -26,7 +29,7 @@ interface Period {
 // Sem período o back devolve a agenda inteira; por isso sempre há um período aplicado (hoje e amanhã, como no Figma).
 const defaultPeriod = (): Period => ({ from: todayYmd(), to: addDays(todayYmd(), 1) })
 
-export function AgendaPage() {
+export function AgendaPage(): ReactElement {
   const now = useNow(1_000)
   const { refresh: refreshSessions, sessions, revision, start } = useSessions()
   const navigate = useNavigate()
@@ -43,8 +46,14 @@ export function AgendaPage() {
   const [created, setCreated] = useState<Consulta | null>(null)
   const [managing, setManaging] = useState<{ consulta: Consulta; action: 'edit' | 'delete' } | null>(null)
   const [editingLocation, setEditingLocation] = useState<Consulta | null>(null)
+  const [view, setView] = useState<'calendario' | 'lista'>('calendario')
+  const [calendarDate, setCalendarDate] = useState(todayYmd)
+  const [calendarMode, setCalendarMode] = useState<CalendarMode>('SEMANA')
+  const [creationDefaults, setCreationDefaults] = useState<CalendarSlot | null>(null)
+  const [detailed, setDetailed] = useState<Consulta | null>(null)
 
   useEffect(() => {
+    if (view !== 'lista') return
     let cancelled = false
     setStatus('loading')
     consultaService
@@ -58,7 +67,13 @@ export function AgendaPage() {
     return () => {
       cancelled = true
     }
-  }, [applied, reloadKey, revision])
+  }, [applied, reloadKey, revision, view])
+
+  const openCreate = (slot: CalendarSlot): void => {
+    setCreated(null)
+    setCreationDefaults(slot)
+    setCreating(true)
+  }
 
   const handleStart = async (consulta: Consulta): Promise<void> => {
     if (startingId) return
@@ -96,8 +111,8 @@ export function AgendaPage() {
     const day = dayKey(consulta.inicio)
     const next = { from: day < applied.from ? day : applied.from, to: day > applied.to ? day : applied.to }
     setCreated(consulta)
-    setDraft(next)
-    setApplied(next)
+    if (view === 'calendario') setCalendarDate(day)
+    else { setDraft(next); setApplied(next) }
     setReloadKey((k) => k + 1)
     void refreshSessions()
   }
@@ -112,9 +127,14 @@ export function AgendaPage() {
           <h1 className="text-title font-semibold text-ink">Agenda</h1>
           <p className="mt-0.5 text-body text-muted">Consulte seus horários e organize os próximos atendimentos.</p>
         </div>
-        <Button onClick={() => { setCreated(null); setCreating(true) }}>
+        <Button onClick={() => openCreate({ date: view === 'calendario' ? calendarDate : applied.from > today ? applied.from : today, time: '09:00' })}>
           <Plus className="size-4" aria-hidden /> Nova consulta
         </Button>
+      </div>
+
+      <div role="group" aria-label="Visualização da agenda" className="mt-5 flex gap-2">
+        <Button variant={view === 'calendario' ? 'primary' : 'outline'} aria-pressed={view === 'calendario'} onClick={() => setView('calendario')}>Calendário</Button>
+        <Button variant={view === 'lista' ? 'primary' : 'outline'} aria-pressed={view === 'lista'} onClick={() => setView('lista')}>Lista</Button>
       </div>
 
       {startError && <Notice tone="error" className="mt-5"><p>{startError}</p></Notice>}
@@ -125,6 +145,9 @@ export function AgendaPage() {
         </Notice>
       )}
 
+      {view === 'calendario' && <AgendaCalendar date={calendarDate} mode={calendarMode} now={now} revision={`${reloadKey}:${revision}`} onDateChange={setCalendarDate} onModeChange={setCalendarMode} onCreate={openCreate} onSelect={setDetailed} />}
+
+      {view === 'lista' && <>
       <section aria-label="Filtro por período" className="mt-5 rounded-2xl border border-line bg-surface p-5">
         <div className="flex flex-wrap items-end gap-4">
           <div className="w-[190px]">
@@ -159,7 +182,7 @@ export function AgendaPage() {
           <StateCard icon={CalendarSearch} title="Nenhuma consulta neste período"
             actions={<>
               <Button onClick={clearFilters}>Limpar filtros</Button>
-              <Button variant="outline" onClick={() => setCreating(true)}>Nova consulta</Button>
+              <Button variant="outline" onClick={() => openCreate({ date: applied.from > today ? applied.from : today, time: '09:00' })}>Nova consulta</Button>
             </>}>
             Não há consultas de {fmtYmdBr(applied.from)} a {fmtYmdBr(applied.to)}. Altere o período ou agende uma nova consulta.
           </StateCard>
@@ -188,12 +211,15 @@ export function AgendaPage() {
           </div>
         )}
       </div>
+      </>}
 
-      <NewConsultaDialog open={creating} defaultDate={applied.from > today ? applied.from : today} onClose={() => setCreating(false)} onCreated={handleCreated} />
+      <NewConsultaDialog open={creating} defaultDate={creationDefaults?.date ?? today} defaultTime={creationDefaults?.time} onClose={() => setCreating(false)} onCreated={handleCreated} />
+      {detailed && <ConsultaDetailsDialog consulta={detailed} now={now} onClose={() => setDetailed(null)} onEdit={(consulta) => { setDetailed(null); setManaging({ consulta, action: 'edit' }) }} onDelete={(consulta) => { setDetailed(null); setManaging({ consulta, action: 'delete' }) }} onChangeLocation={(consulta) => { setDetailed(null); setEditingLocation(consulta) }} onReminder={(consulta) => { setDetailed(null); setReminderFor(consulta) }} onStart={(consulta) => { setDetailed(null); void handleStart(consulta) }} startDisabled={sessions.length > 0 || startingId !== null} starting={startingId === detailed.id} />}
       <ReminderDialog key={reminderFor?.id ?? "closed"} consulta={reminderFor} onClose={() => setReminderFor(null)} onUpdated={() => { setReloadKey((key) => key + 1); void refreshSessions() }} />
       {editingLocation && <ChangeLocationDialog key={editingLocation.id} consulta={editingLocation} onClose={() => setEditingLocation(null)} onSaved={(id, local) => {
         setItems((current) => current.map((c) => c.id === id ? { ...c, local } : c))
         setCreated((current) => current?.id === id ? { ...current, local } : current)
+        setReloadKey((key) => key + 1)
       }} />}
       <ManageConsultaDialog consulta={managing?.consulta ?? null} action={managing?.action ?? 'edit'} onClose={() => setManaging(null)} onChanged={() => { setCreated(null); setReloadKey((key) => key + 1); void refreshSessions() }} />
     </div>

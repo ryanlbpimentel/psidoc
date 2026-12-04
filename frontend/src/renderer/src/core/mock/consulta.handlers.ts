@@ -103,14 +103,16 @@ function schedule(req: MockRequest): MockResult {
 
 function list(req: MockRequest): MockResult {
   const me = owner(req)
+  const referencia = req.query.referencia ?? 'PREVISTA'
+  const from = req.query.data_inicio ? ms(req.query.data_inicio) : -Infinity
+  const to = req.query.data_fim ? ms(req.query.data_fim) : Infinity
+  if (!['PREVISTA', 'AGENDADA'].includes(referencia) || Number.isNaN(from) || Number.isNaN(to) || from > to) throw new MockHttpError(400, 'Período ou referência inválidos.')
   const all = readConsultas()
   let changed = false
   for (const c of all) if (mine(c, me) && automaticReminder(c)) changed = true
   if (changed) writeConsultas(all)
-  const from = req.query.data_inicio ? ms(req.query.data_inicio) : -Infinity
-  const to = req.query.data_fim ? ms(req.query.data_fim) : Infinity
   const items = project(all.filter((c) => mine(c, me)))
-    .filter((c) => ms(c.inicio_previsto) >= from && ms(c.inicio_previsto) <= to)
+    .filter((c) => referencia === 'AGENDADA' ? ms(c.inicio) <= to && ms(c.fim) > from : ms(c.inicio_previsto) >= from && ms(c.inicio_previsto) <= to)
   return { status: 200, data: items }
 }
 
