@@ -11,6 +11,7 @@ import { AgendarConsultaDto } from './dto/agendar-consulta.dto'
 import { ConsultarAgendaDto } from './dto/consultar-agenda.dto'
 import { EnviarLembreteDto } from './dto/enviar-lembrete.dto'
 import { AlterarConsultaDto } from './dto/alterar-consulta.dto'
+import { AlterarLocalConsultaDto } from './dto/alterar-local-consulta.dto'
 import { projetarAgenda, type SessaoTemporal } from './sessao.util'
 
 const DURACAO_SESSAO_MS = 60 * 60 * 1000
@@ -104,6 +105,22 @@ export class ConsultaService {
 
     private validarForaDeAndamento(consulta: { status_sessao: string }) {
         if (consulta.status_sessao !== 'AGENDADA') throw new BadRequestException('Somente consultas ainda não iniciadas podem ser alteradas ou excluídas.')
+    }
+
+    async alterarLocalConsulta(idPsicologo: number, idConsulta: number, dto: AlterarLocalConsultaDto) {
+        return this.prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id_usuario FROM psicologo WHERE id_usuario = ${idPsicologo} FOR UPDATE`
+            const consulta = await tx.consulta.findFirst({ where: { id_consulta: idConsulta, id_psicologo: idPsicologo } })
+            if (!consulta) throw new NotFoundException('Consulta não encontrada.')
+            if (consulta.status_sessao !== 'AGENDADA' && consulta.status_sessao !== 'FINALIZADA') {
+                throw new BadRequestException('O local só pode ser alterado antes de iniciar ou após finalizar a sessão.')
+            }
+            return tx.consulta.update({
+                where: { id_consulta: idConsulta },
+                data: { local: dto.local },
+                select: { id_consulta: true, local: true },
+            })
+        })
     }
 
     async consultarAgenda(idPsicologo: number, dto: ConsultarAgendaDto) {

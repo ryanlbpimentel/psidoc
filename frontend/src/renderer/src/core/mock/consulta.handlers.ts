@@ -177,6 +177,20 @@ export const consultaRoutes: MockRoute[] = [
   { method: 'PATCH', pattern: /^\/consulta\/([^/]+)\/retomar$/, handler: (req, [id]) => transition(req, id, 'retomar') },
   { method: 'PATCH', pattern: /^\/consulta\/([^/]+)\/finalizar$/, handler: (req, [id]) => transition(req, id, 'finalizar') },
   { method: 'PATCH', pattern: /^\/consulta\/([^/]+)\/remarcar$/, handler: reschedule },
+  { method: 'PATCH', pattern: /^\/consulta\/([^/]+)\/local$/, handler: changeLocation },
   { method: 'DELETE', pattern: /^\/consulta\/([^/]+)$/, handler: remove },
   { method: 'POST', pattern: /^\/consulta\/([^/]+)\/lembrete$/, handler: reminder }
 ]
+
+function changeLocation(req: MockRequest, [id]: string[]): MockResult {
+  const target = findMine(req, id)
+  if (target.status_sessao !== 'AGENDADA' && target.status_sessao !== 'FINALIZADA') throw new MockHttpError(400, 'O local só pode ser alterado antes de iniciar ou após finalizar a sessão.')
+  const local = typeof req.body?.local === 'string' ? req.body.local.trim() : ''
+  if (!local) throw new MockHttpError(400, 'O local da sessão é obrigatório.')
+  if (local.length > 255) throw new MockHttpError(400, 'O local deve ter no máximo 255 caracteres.')
+  const all = readConsultas()
+  const stored = all.find((c) => c.id_consulta === target.id_consulta) as DbConsulta
+  stored.local = local
+  writeConsultas(all)
+  return { status: 200, data: { id_consulta: stored.id_consulta, local: stored.local } }
+}

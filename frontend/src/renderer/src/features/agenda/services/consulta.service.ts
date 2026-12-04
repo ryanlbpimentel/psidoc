@@ -101,6 +101,11 @@ export const consultaService = {
     await api.delete(`/consulta/${id}`)
   },
 
+  async changeLocation(id: string, local: string): Promise<string> {
+    const { data } = await api.patch<{ id_consulta: number | string; local: string }>(`/consulta/${id}/local`, { local })
+    return data.local
+  },
+
   /** PATCH /consulta/:id/finalizar — encerra agora uma consulta em andamento. */
   async finish(id: string): Promise<Consulta> {
     const { data } = await api.patch<RawConsulta>(`/consulta/${id}/finalizar`)

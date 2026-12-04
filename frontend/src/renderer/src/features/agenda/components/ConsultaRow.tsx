@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, MessageCircle, Pencil, Trash2, Play } from 'lucide-react'
+import { ArrowRight, MessageCircle, Pencil, Trash2, Play, MapPin } from 'lucide-react'
 import { Button } from '@/shared/components/ui/Button'
 import { cn } from '@/shared/lib/cn'
 import { durationMin, fmtRange, fmtTime, isOngoing } from '../lib/time'
@@ -11,12 +11,13 @@ interface ConsultaRowProps {
   onReminder: (consulta: Consulta) => void
   onEdit: (consulta: Consulta) => void
   onDelete: (consulta: Consulta) => void
+  onChangeLocation: (consulta: Consulta) => void
   onStart: (consulta: Consulta) => void
   startDisabled: boolean
   starting: boolean
 }
 
-export function ConsultaRow({ consulta, highlighted, onReminder, onEdit, onDelete, onStart, startDisabled, starting }: ConsultaRowProps) {
+export function ConsultaRow({ consulta, highlighted, onReminder, onEdit, onDelete, onChangeLocation, onStart, startDisabled, starting }: ConsultaRowProps) {
   const ongoing = isOngoing(consulta)
   return (
     <li
@@ -41,6 +42,7 @@ export function ConsultaRow({ consulta, highlighted, onReminder, onEdit, onDelet
       <Button variant="outline" size="sm" onClick={() => onReminder(consulta)} className="shrink-0">
         <MessageCircle className="size-4" aria-hidden /> Enviar lembrete
       </Button>
+      {(consulta.status_sessao === 'AGENDADA' || consulta.status_sessao === 'FINALIZADA') && <Button variant="ghost" size="sm" onClick={() => onChangeLocation(consulta)} aria-label={`Alterar local da sessão de ${consulta.paciente.nome}`} title="Alterar local"><MapPin className="size-4" aria-hidden /></Button>}
       {consulta.status_sessao === 'AGENDADA' && <>
         <Button variant="ghost" size="sm" onClick={() => onEdit(consulta)} aria-label={`Alterar data da sessão de ${consulta.paciente.nome}`}><Pencil className="size-4" aria-hidden /></Button>
         <Button variant="ghost" size="sm" onClick={() => onDelete(consulta)} aria-label={`Excluir sessão de ${consulta.paciente.nome}`}><Trash2 className="size-4" aria-hidden /></Button>

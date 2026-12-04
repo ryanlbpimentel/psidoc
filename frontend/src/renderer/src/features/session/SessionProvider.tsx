@@ -20,6 +20,7 @@ interface SessionContextValue {
   start: (id: string) => Promise<void>
   pause: (id: string) => Promise<void>
   resume: (id: string) => Promise<void>
+  changeLocation: (id: string, local: string) => Promise<string>
   dismissEnded: () => void
 }
 
@@ -133,10 +134,21 @@ export function SessionProvider({ enabled, children }: { enabled: boolean; child
     void refresh()
   }, [refresh, updateSession])
   const dismissEnded = useCallback(() => setLastEnded(null), [])
+  const changeLocation = useCallback(async (id: string, local: string): Promise<string> => {
+    const saved = await consultaService.changeLocation(id, local)
+    requestId.current += 1
+    previous.current = previous.current.map((s) => s.id === id ? { ...s, local: saved } : s)
+    setSessions((current) => current.map((s) => s.id === id ? { ...s, local: saved } : s))
+    setAgenda((current) => current.map((c) => c.id === id ? { ...c, local: saved } : c))
+    setLastEnded((current) => current?.id === id ? { ...current, local: saved } : current)
+    setRevision((value) => value + 1)
+    void refresh()
+    return saved
+  }, [refresh])
 
   const value = useMemo(
-    () => ({ sessions, agenda, revision, loaded, failed, lastEnded, refresh, start, pause, resume, extend, finish, dismissEnded }),
-    [sessions, agenda, revision, loaded, failed, lastEnded, refresh, start, pause, resume, extend, finish, dismissEnded]
+    () => ({ sessions, agenda, revision, loaded, failed, lastEnded, refresh, start, pause, resume, extend, finish, dismissEnded, changeLocation }),
+    [sessions, agenda, revision, loaded, failed, lastEnded, refresh, start, pause, resume, extend, finish, dismissEnded, changeLocation]
   )
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }

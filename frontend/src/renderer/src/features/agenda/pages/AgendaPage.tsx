@@ -11,6 +11,7 @@ import { ConsultaRow } from '../components/ConsultaRow'
 import { NewConsultaDialog } from '../components/NewConsultaDialog'
 import { ReminderDialog } from '../components/ReminderDialog'
 import { ManageConsultaDialog } from '../components/ManageConsultaDialog'
+import { ChangeLocationDialog } from '../components/ChangeLocationDialog'
 import { addDays, dayKey, endOfDayIso, fmtDateBr, fmtDayHeader, fmtPeriod, fmtRange, fmtYmdBr, groupByDay, startOfDayIso, toYmd, todayYmd } from '../lib/time'
 import { consultaService } from '../services/consulta.service'
 import { projectAgenda } from '../lib/time'
@@ -41,6 +42,7 @@ export function AgendaPage() {
   const [reminderFor, setReminderFor] = useState<Consulta | null>(null)
   const [created, setCreated] = useState<Consulta | null>(null)
   const [managing, setManaging] = useState<{ consulta: Consulta; action: 'edit' | 'delete' } | null>(null)
+  const [editingLocation, setEditingLocation] = useState<Consulta | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -177,7 +179,7 @@ export function AgendaPage() {
                   </div>
                   <ul className="space-y-3">
                     {group.items.map((c) => (
-                      <ConsultaRow key={c.id} consulta={c} highlighted={created?.id === c.id} onReminder={setReminderFor} onEdit={(consulta) => setManaging({ consulta, action: 'edit' })} onDelete={(consulta) => setManaging({ consulta, action: 'delete' })} onStart={(consulta) => void handleStart(consulta)} startDisabled={sessions.length > 0 || startingId !== null} starting={startingId === c.id} />
+                      <ConsultaRow key={c.id} consulta={c} highlighted={created?.id === c.id} onReminder={setReminderFor} onChangeLocation={setEditingLocation} onEdit={(consulta) => setManaging({ consulta, action: 'edit' })} onDelete={(consulta) => setManaging({ consulta, action: 'delete' })} onStart={(consulta) => void handleStart(consulta)} startDisabled={sessions.length > 0 || startingId !== null} starting={startingId === c.id} />
                     ))}
                   </ul>
                 </section>
@@ -189,6 +191,10 @@ export function AgendaPage() {
 
       <NewConsultaDialog open={creating} defaultDate={applied.from > today ? applied.from : today} onClose={() => setCreating(false)} onCreated={handleCreated} />
       <ReminderDialog consulta={reminderFor} onClose={() => setReminderFor(null)} />
+      {editingLocation && <ChangeLocationDialog key={editingLocation.id} consulta={editingLocation} onClose={() => setEditingLocation(null)} onSaved={(id, local) => {
+        setItems((current) => current.map((c) => c.id === id ? { ...c, local } : c))
+        setCreated((current) => current?.id === id ? { ...current, local } : current)
+      }} />}
       <ManageConsultaDialog consulta={managing?.consulta ?? null} action={managing?.action ?? 'edit'} onClose={() => setManaging(null)} onChanged={() => { setCreated(null); setReloadKey((key) => key + 1); void refreshSessions() }} />
     </div>
   )
