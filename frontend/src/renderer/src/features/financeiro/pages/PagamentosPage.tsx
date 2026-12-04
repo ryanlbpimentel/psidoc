@@ -17,7 +17,7 @@ export function PagamentosPage(): ReactElement {
   useBreadcrumbs([{ label: 'Financeiro', to: '/financeiro' }, { label: 'Pagamentos' }])
   const [visao, setVisao] = useState<'pendencias' | 'paciente'>('pendencias')
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div className="@container/page w-full">
       <FinanceiroHeader title="Pagamentos" subtitle="Acompanhe cobranças vencidas, pagamentos futuros e o financeiro de cada paciente." />
       <div role="group" aria-label="Visualização dos pagamentos" className="mt-5 flex flex-wrap gap-2">
         <Button variant={visao === 'pendencias' ? 'primary' : 'outline'} aria-pressed={visao === 'pendencias'} onClick={() => setVisao('pendencias')}>Pendências</Button>
@@ -106,7 +106,7 @@ function PagamentosPorPaciente(): ReactElement {
               <h2 className="text-body font-bold text-ink">Sessões de {paciente.nome}</h2>
               <span className="text-caption text-muted">{items.length} {items.length === 1 ? 'sessão' : 'sessões'}</span>
             </div>
-            <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+            <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
               <table className="w-full text-left">
                 <thead className="bg-brand-100/60 text-caption text-muted">
                   <tr>
@@ -138,7 +138,7 @@ function PagamentosPorPaciente(): ReactElement {
         {status === 'ready' && parcelas.length > 0 && (
           <section aria-label="Parcelas de pacotes" className="mt-8">
             <h2 className="mb-3 text-body font-bold text-ink">Parcelas de pacotes</h2>
-            <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+            <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
               <table className="w-full text-left">
                 <thead className="bg-brand-100/60 text-caption text-muted"><tr>
                   <th className="px-5 py-3 font-medium">Pacote e vencimento</th><th className="px-5 py-3 font-medium">Valor</th><th className="px-5 py-3 font-medium">Status</th><th className="px-5 py-3 font-medium">Registro</th>

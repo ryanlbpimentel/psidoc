@@ -194,6 +194,7 @@ function reschedule(req: MockRequest, [id]: string[]): MockResult {
 
 function reminder(req: MockRequest, [id]: string[]): MockResult {
   const target = findMine(req, id)
+  if (sessionState(target).status_sessao !== 'AGENDADA') throw new MockHttpError(400, 'Somente sessões agendadas podem receber lembretes.')
   const canal = req.body?.canal
   if (canal !== 'WHATSAPP' && canal !== 'SMS') throw new MockHttpError(400, 'Canal inválido. Use WHATSAPP ou SMS.')
   if (target.status_lembrete === 'ENVIANDO' && target.lembrete_tentado_em && Date.now() - ms(target.lembrete_tentado_em) < 120_000) throw new MockHttpError(409, 'Já existe um envio de lembrete em andamento. Aguarde antes de reenviar.')

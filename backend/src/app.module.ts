@@ -6,9 +6,10 @@ import { GestorModule } from '@modules/gestor/gestor.module'
 import { PacienteModule } from '@modules/paciente/paciente.module'
 import { ConsultaModule } from '@modules/consulta/consulta.module'
 import { FinanceiroModule } from '@modules/financeiro/financeiro.module'
+import { DashboardModule } from '@modules/dashboard/dashboard.module'
 
 @Module({
-  imports: [PrismaModule, MailModule, UserModule, GestorModule, PacienteModule, ConsultaModule, FinanceiroModule],
+  imports: [PrismaModule, MailModule, UserModule, GestorModule, PacienteModule, ConsultaModule, FinanceiroModule, DashboardModule],
   controllers: [],
   providers: [],
 })

@@ -99,7 +99,7 @@ export function PendenciasFinanceiras(): ReactElement {
         className="rounded-2xl border border-line bg-surface p-5"
         aria-label="Filtrar pendências"
       >
-        <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid items-end gap-4 @min-[520px]/page:grid-cols-2 @min-[1000px]/page:grid-cols-4">
           <SelectField
             label="Exibir cobranças"
             value={rascunho.situacao}
@@ -181,7 +181,7 @@ export function PendenciasFinanceiras(): ReactElement {
       ) : data ? (
         <>
           <div
-            className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+            className="grid gap-3 @min-[440px]/page:grid-cols-2 @min-[900px]/page:grid-cols-4"
             aria-label="Resumo das cobranças filtradas"
           >
             {[
@@ -234,13 +234,13 @@ export function PendenciasFinanceiras(): ReactElement {
                 {agruparPendencias(data.itens, data.agrupamento).map((grupo) => (
                   <section key={grupo.chave} aria-label={grupo.titulo}>
                     <h2 className="mb-2.5 text-body font-bold text-ink">{grupo.titulo}</h2>
-                    <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+                    <ul className="@container/charges divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
                       {grupo.itens.map((item) => (
                         <li
                           key={item.id}
-                          className="flex flex-wrap items-center justify-between gap-4 p-4 sm:px-5"
+                          className="grid grid-cols-[minmax(0,1fr)_128px_176px] items-center gap-4 p-4 sm:px-5 @min-[900px]/charges:grid-cols-[minmax(0,1fr)_128px_128px_176px]"
                         >
-                          <div className="min-w-0 flex-1 basis-48">
+                          <div className="col-span-3 min-w-0 @min-[900px]/charges:col-span-1">
                             <p className="text-body font-semibold text-ink">{item.paciente.nome}</p>
                             <p className="mt-0.5 text-caption text-muted">
                               {item.descricao}
@@ -252,7 +252,7 @@ export function PendenciasFinanceiras(): ReactElement {
                             </p>
                           </div>
                           <span
-                            className={`rounded-full px-3 py-1 text-caption font-semibold ${!item.prevista && item.vencimento < data.hoje ? 'bg-amber-100 text-amber-800' : 'bg-brand-100 text-brand-700'}`}
+                            className={`justify-self-center rounded-full px-3 py-1 text-center text-caption font-semibold whitespace-nowrap ${!item.prevista && item.vencimento < data.hoje ? 'bg-amber-100 text-amber-800' : 'bg-brand-100 text-brand-700'}`}
                           >
                             {item.prevista
                               ? 'Sessão a realizar'
@@ -262,13 +262,14 @@ export function PendenciasFinanceiras(): ReactElement {
                                   ? 'Vence hoje'
                                   : 'A vencer'}
                           </span>
-                          <div className="text-right">
+                          <div className="text-right whitespace-nowrap tabular-nums">
                             <p className="text-body font-bold text-ink">{formatBRL(item.valor)}</p>
                             <p className="text-caption text-muted">Em aberto</p>
                           </div>
                           <Button
                             variant="outline"
                             size="sm"
+                            className="w-full whitespace-nowrap"
                             onClick={() => setEditing(item)}
                             aria-label={`Registrar pagamento de ${item.paciente.nome}: ${item.descricao}`}
                           >

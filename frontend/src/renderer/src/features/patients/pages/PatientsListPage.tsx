@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { getErrorMessage } from '@/core/http/errors'
 import { useBreadcrumbs } from '@/layout/breadcrumbContext'
 import { Pager } from '@/shared/components/Pager'
+import { PageHeader } from '@/shared/components/PageHeader'
 import { Button, buttonVariants } from '@/shared/components/ui/Button'
 import { Notice } from '@/shared/components/ui/Notice'
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue'
@@ -44,16 +45,16 @@ export function PatientsListPage() {
   const to = Math.min(page * LIST_PAGE_SIZE, total)
 
   return (
-    <div className="mx-auto max-w-[1080px]">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-title font-semibold">Pacientes</h1>
-          <p className="mt-0.5 text-body text-muted">Consulte os cadastros e encontre cada paciente com facilidade.</p>
-        </div>
-        <Button onClick={() => setCreating(true)}>
-          <UserPlus className="size-4" aria-hidden /> Cadastrar paciente
-        </Button>
-      </div>
+    <div className="@container/page w-full">
+      <PageHeader
+        title="Pacientes"
+        description="Consulte os cadastros e encontre cada paciente com facilidade."
+        actions={
+          <Button onClick={() => setCreating(true)}>
+            <UserPlus className="size-4" aria-hidden /> Cadastrar paciente
+          </Button>
+        }
+      />
 
       <div className="mt-5 flex flex-wrap gap-3">
         <label className="relative min-w-[240px] flex-1">
@@ -91,7 +92,7 @@ export function PatientsListPage() {
           </p>
         </div>
       ) : (
-        <div className={cn('mt-3 grid gap-4 md:grid-cols-2 xl:grid-cols-3', loading && 'opacity-60 transition-opacity')}>
+        <div className={cn('mt-3 grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-4', loading && 'opacity-60 transition-opacity')}>
           {data?.items.map((p) => <PatientCard key={p.id} patient={p} />)}
         </div>
       )}

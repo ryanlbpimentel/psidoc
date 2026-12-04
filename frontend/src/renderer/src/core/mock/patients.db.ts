@@ -1,6 +1,7 @@
 import type { Address, Guardian, Patient, PatientRecord } from '@/features/patients/types'
 
 export interface DbPatient extends Patient {
+  id_psicologo?: string
   endereco: Address | null
   responsaveis: Guardian[]
   registros: PatientRecord[]

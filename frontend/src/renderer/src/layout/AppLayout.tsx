@@ -65,7 +65,7 @@ function AppShell() {
           </div>
         </header>
         {user.roles.includes('PSICOLOGO') && <SessionAlertWatcher />}
-        <main className="flex-1 overflow-y-auto bg-page p-8">
+        <main className="min-w-0 flex-1 overflow-y-auto bg-page p-8">
           <Outlet />
         </main>
       </div>

@@ -93,10 +93,10 @@ export function fmtPeriod(from: string, to: string) {
 
 export const firstNames = (name: string, count = 2) => name.trim().split(/\s+/).slice(0, count).join(' ')
 
-export function groupByDay(items: Consulta[]) {
+export function groupByDay(items: Consulta[], referencia: 'PREVISTA' | 'AGENDADA' = 'PREVISTA') {
   const groups: { key: string; items: Consulta[] }[] = []
   for (const item of items) {
-    const key = dayKey(item.inicio)
+    const key = dayKey(referencia === 'AGENDADA' ? item.inicio_agendado : item.inicio)
     const last = groups[groups.length - 1]
     if (last?.key === key) last.items.push(item)
     else groups.push({ key, items: [item] })

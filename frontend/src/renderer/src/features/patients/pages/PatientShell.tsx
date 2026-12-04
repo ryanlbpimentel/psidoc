@@ -5,6 +5,7 @@ import { getErrorMessage } from '@/core/http/errors'
 import { useBreadcrumbs } from '@/layout/breadcrumbContext'
 import { Button, buttonVariants } from '@/shared/components/ui/Button'
 import { Notice } from '@/shared/components/ui/Notice'
+import { PageHeader } from '@/shared/components/PageHeader'
 import { cn } from '@/shared/lib/cn'
 import { ageFromIso } from '@/shared/lib/date'
 import { ArchiveDialog } from '../components/ArchiveDialog'
@@ -92,29 +93,49 @@ export function PatientShell() {
     [patient, requestLeave, requestDelete]
   )
 
+  const header = (
+    <PageHeader
+      title={isEdit ? 'Editar paciente' : 'Ficha do paciente'}
+      description={
+        isEdit
+          ? 'Atualize os dados cadastrais do paciente.'
+          : 'Consulte os dados do paciente e acompanhe seu histórico de atendimentos.'
+      }
+    />
+  )
+
   if (error) {
     return (
-      <div className="mx-auto max-w-[1080px] space-y-4">
+      <div className="@container/page w-full space-y-5">
+        {header}
         <Notice tone="error">{error}</Notice>
         <Link to="/pacientes" className={buttonVariants({ variant: 'outline' })}>Voltar para pacientes</Link>
       </div>
     )
   }
-  if (!patient || !context) return <p className="mx-auto max-w-[1080px] text-body text-muted">Carregando ficha…</p>
+  if (!patient || !context) {
+    return (
+      <div className="@container/page w-full">
+        {header}
+        <p role="status" className="mt-5 text-body text-muted">Carregando ficha…</p>
+      </div>
+    )
+  }
 
   const activeTab = isEdit ? '' : section
   const pill = archived ? 'bg-brand-100 text-brand-700' : 'bg-emerald-100 text-emerald-800'
 
   return (
-    <div className="mx-auto max-w-[1080px]">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-white p-5">
+    <div className="@container/page w-full">
+      {header}
+      <section aria-label="Identificação do paciente" className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-white p-5">
         <div className="flex items-center gap-4">
           <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand-100 text-lead font-semibold text-brand-700">
             {patient.nome[0]?.toUpperCase()}
           </span>
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-[20px] leading-tight font-bold text-ink">{patient.nome}</h1>
+              <h2 className="text-[20px] leading-tight font-bold text-ink">{patient.nome}</h2>
               <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-semibold', pill)}>{statusLabel(patient)}</span>
             </div>
             <p className="mt-0.5 text-caption text-muted">
@@ -128,7 +149,7 @@ export function PatientShell() {
         ) : archived ? (
           <span className="flex items-center gap-1.5 text-body text-muted"><Eye className="size-4" aria-hidden /> Somente leitura</span>
         ) : (
-          <div className="flex gap-2.5">
+          <div className="flex flex-wrap gap-2.5">
             <Link to={`${base}/editar`} className={buttonVariants()}>
               <Pencil className="size-4" aria-hidden /> Editar dados
             </Link>
@@ -137,7 +158,7 @@ export function PatientShell() {
             </Button>
           </div>
         )}
-      </header>
+      </section>
 
       <nav aria-label="Seções da ficha" className="mt-5 flex flex-wrap gap-x-6 border-b border-line">
         {TABS.map((tab) => {

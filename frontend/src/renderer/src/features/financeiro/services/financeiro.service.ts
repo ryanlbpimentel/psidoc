@@ -101,9 +101,9 @@ export const financeiroService = {
   },
 
   /** GET /financeiro/faturamento?mes=AAAA-MM */
-  async faturamento(mes: string): Promise<Faturamento> {
+  async faturamento(mes: string, signal?: AbortSignal): Promise<Faturamento> {
     const { data } = await api.get<{ mes: string; total: number; recebimentos: { id: string; tipo: 'SESSAO' | 'PARCELA_PACOTE'; pago_em: string; valor: number; paciente: { nome: string } }[] }>(
-      '/financeiro/faturamento', { params: { mes } }
+      '/financeiro/faturamento', { params: { mes }, signal }
     )
     return {
       mes: data.mes,

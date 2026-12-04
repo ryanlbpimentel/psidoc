@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
+import { PageHeader } from '@/shared/components/PageHeader'
 import { cn } from '@/shared/lib/cn'
 import { STATUS_LABEL, type StatusPagamentoSessao } from '../types'
 
@@ -19,13 +20,7 @@ interface FinanceiroHeaderProps {
 export function FinanceiroHeader({ title, subtitle, action }: FinanceiroHeaderProps) {
   return (
     <>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-title font-semibold text-ink">{title}</h1>
-          <p className="mt-0.5 text-body text-muted">{subtitle}</p>
-        </div>
-        {action}
-      </div>
+      <PageHeader title={title} description={subtitle} actions={action} />
       <nav aria-label="Seções do financeiro" className="mt-5 flex gap-1 border-b border-line">
         {TABS.map((tab) => (
           <NavLink

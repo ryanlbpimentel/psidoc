@@ -74,10 +74,10 @@ export function ParcelasPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div className="@container/page w-full">
       <FinanceiroHeader title="Parcelas do pacote" subtitle="Acompanhe os valores pagos e pendentes do pacote selecionado." />
 
-      <section aria-label="Paciente e pacote" className="mt-5 grid gap-4 rounded-2xl border border-line bg-surface p-5 md:grid-cols-2">
+      <section aria-label="Paciente e pacote" className="mt-5 grid gap-4 rounded-2xl border border-line bg-surface p-5 @min-[640px]/page:grid-cols-2">
         <PatientCombobox value={paciente} onChange={onPacienteChange} />
         <SelectField
           label="Pacote selecionado"
@@ -97,7 +97,7 @@ export function ParcelasPage() {
         )}
 
         {status === 'loading' && (
-          <ul aria-busy="true" aria-label="Carregando parcelas" className="grid gap-4 md:grid-cols-3">
+          <ul aria-busy="true" aria-label="Carregando parcelas" className="grid gap-4 @min-[640px]/page:grid-cols-3">
             {[0, 1, 2].map((i) => <li key={i} className="h-[92px] animate-pulse rounded-2xl border border-line bg-slate-100/70" />)}
           </ul>
         )}
@@ -117,7 +117,7 @@ export function ParcelasPage() {
 
         {status === 'ready' && pacote && (
           <>
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid gap-4 @min-[640px]/page:grid-cols-3">
               <Total label="Valor total do pacote" value={pacote.valor_total} className="text-brand-700" />
               <Total label="Total pago" value={pago} className="text-emerald-700" />
               <Total label="Total pendente" value={pendente} className="text-ink" />

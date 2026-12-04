@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CalendarSearch, CloudOff, Funnel, Plus, RefreshCw } from 'lucide-react'
 import { Button } from '@/shared/components/ui/Button'
+import { PageHeader } from '@/shared/components/PageHeader'
 import { Notice } from '@/shared/components/ui/Notice'
 import { PickerField } from '@/shared/components/ui/PickerField'
 import { StateCard } from '@/shared/components/StateCard'
@@ -17,7 +18,6 @@ import { ConsultaDetailsDialog } from '../components/ConsultaDetailsDialog'
 import type { CalendarMode, CalendarSlot } from '../lib/calendar'
 import { addDays, dayKey, endOfDayIso, fmtDateBr, fmtDayHeader, fmtPeriod, fmtRange, fmtYmdBr, groupByDay, startOfDayIso, toYmd, todayYmd } from '../lib/time'
 import { consultaService } from '../services/consulta.service'
-import { projectAgenda } from '../lib/time'
 import { normalizeError } from '@/core/http/errors'
 import type { Consulta } from '../types'
 
@@ -31,7 +31,7 @@ const defaultPeriod = (): Period => ({ from: todayYmd(), to: addDays(todayYmd(),
 
 export function AgendaPage(): ReactElement {
   const now = useNow(1_000)
-  const { refresh: refreshSessions, sessions, revision, start } = useSessions()
+  const { refresh: refreshSessions, sessions, lastEnded, revision, start, loaded, failed } = useSessions()
   const navigate = useNavigate()
   const [startingId, setStartingId] = useState<string | null>(null)
   const [startError, setStartError] = useState<string | null>(null)
@@ -57,7 +57,7 @@ export function AgendaPage(): ReactElement {
     let cancelled = false
     setStatus('loading')
     consultaService
-      .list({ from: startOfDayIso(applied.from), to: endOfDayIso(applied.to) })
+      .list({ from: startOfDayIso(applied.from), to: endOfDayIso(applied.to), referencia: 'AGENDADA' })
       .then((result) => {
         if (cancelled) return
         setItems([...result].sort((a, b) => a.inicio.localeCompare(b.inicio)))
@@ -118,19 +118,30 @@ export function AgendaPage(): ReactElement {
   }
 
   const today = toYmd(new Date(now))
-  const groups = groupByDay(projectAgenda(items, sessions, now))
+  const orderedItems = [...items].sort((a, b) => a.inicio_agendado.localeCompare(b.inicio_agendado))
+  const sections = [
+    { label: 'Em aberto', items: orderedItems.filter((item) => item.status_sessao !== 'FINALIZADA') },
+    { label: 'Finalizadas', items: orderedItems.filter((item) => item.status_sessao === 'FINALIZADA') }
+  ]
+  const resolveSelection = (consulta: Consulta | null): Consulta | null => consulta
+    ? sessions.find((session) => session.id === consulta.id)
+      ?? (lastEnded?.id === consulta.id ? lastEnded : undefined)
+      ?? items.find((item) => item.id === consulta.id)
+      ?? consulta
+    : null
+  const detail = resolveSelection(detailed)
 
   return (
-    <div className="mx-auto max-w-[1100px]">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-title font-semibold text-ink">Agenda</h1>
-          <p className="mt-0.5 text-body text-muted">Consulte seus horários e organize os próximos atendimentos.</p>
-        </div>
-        <Button onClick={() => openCreate({ date: view === 'calendario' ? calendarDate : applied.from > today ? applied.from : today, time: '09:00' })}>
-          <Plus className="size-4" aria-hidden /> Nova consulta
-        </Button>
-      </div>
+    <div className="@container/page w-full">
+      <PageHeader
+        title="Agenda"
+        description="Consulte seus horários e organize os próximos atendimentos."
+        actions={
+          <Button onClick={() => openCreate({ date: view === 'calendario' ? calendarDate : applied.from > today ? applied.from : today, time: '09:00' })}>
+            <Plus className="size-4" aria-hidden /> Nova consulta
+          </Button>
+        }
+      />
 
       <div role="group" aria-label="Visualização da agenda" className="mt-5 flex gap-2">
         <Button variant={view === 'calendario' ? 'primary' : 'outline'} aria-pressed={view === 'calendario'} onClick={() => setView('calendario')}>Calendário</Button>
@@ -194,17 +205,26 @@ export function AgendaPage(): ReactElement {
               {fmtPeriod(applied.from, applied.to)} · {items.length} {items.length === 1 ? 'consulta' : 'consultas'}
             </p>
             <div className="space-y-6">
-              {groups.map((group) => (
-                <section key={group.key} aria-label={fmtDayHeader(group.key)}>
-                  <div className="mb-2.5 flex items-center justify-between">
-                    <h2 className="text-body font-bold text-ink">{fmtDayHeader(group.key)}</h2>
-                    {group.key === today && <span className="text-caption text-muted">Hoje</span>}
-                  </div>
-                  <ul className="space-y-3">
-                    {group.items.map((c) => (
-                      <ConsultaRow now={now} key={c.id} consulta={c} highlighted={created?.id === c.id} onReminder={setReminderFor} onChangeLocation={setEditingLocation} onEdit={(consulta) => setManaging({ consulta, action: 'edit' })} onDelete={(consulta) => setManaging({ consulta, action: 'delete' })} onStart={(consulta) => void handleStart(consulta)} startDisabled={sessions.length > 0 || startingId !== null} starting={startingId === c.id} />
-                    ))}
-                  </ul>
+              {sections.map((section) => (
+                <section key={section.label} aria-label={section.label} className="space-y-4">
+                  <h2 className="flex items-center gap-2 text-lead font-semibold text-ink">
+                    {section.label}
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-caption text-muted">
+                      {section.items.length}
+                    </span>
+                  </h2>
+                  {section.items.length === 0 ? (
+                    <p className="text-body text-muted">Nenhuma sessão {section.label === 'Finalizadas' ? 'finalizada' : 'em aberto'} neste período.</p>
+                  ) : groupByDay(section.items, 'AGENDADA').map((group) => (
+                    <div key={group.key}>
+                      <h3 className="mb-2 text-caption font-medium text-muted">{fmtDayHeader(group.key)}</h3>
+                      <ul className="space-y-2.5">
+                        {group.items.map((consulta) => (
+                          <ConsultaRow key={consulta.id} consulta={consulta} highlighted={created?.id === consulta.id} onSelect={setDetailed} />
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
                 </section>
               ))}
             </div>
@@ -214,8 +234,8 @@ export function AgendaPage(): ReactElement {
       </>}
 
       <NewConsultaDialog open={creating} defaultDate={creationDefaults?.date ?? today} defaultTime={creationDefaults?.time} onClose={() => setCreating(false)} onCreated={handleCreated} />
-      {detailed && <ConsultaDetailsDialog consulta={detailed} now={now} onClose={() => setDetailed(null)} onEdit={(consulta) => { setDetailed(null); setManaging({ consulta, action: 'edit' }) }} onDelete={(consulta) => { setDetailed(null); setManaging({ consulta, action: 'delete' }) }} onChangeLocation={(consulta) => { setDetailed(null); setEditingLocation(consulta) }} onReminder={(consulta) => { setDetailed(null); setReminderFor(consulta) }} onStart={(consulta) => { setDetailed(null); void handleStart(consulta) }} startDisabled={sessions.length > 0 || startingId !== null} starting={startingId === detailed.id} />}
-      <ReminderDialog key={reminderFor?.id ?? "closed"} consulta={reminderFor} onClose={() => setReminderFor(null)} onUpdated={() => { setReloadKey((key) => key + 1); void refreshSessions() }} />
+      {detail && <ConsultaDetailsDialog consulta={detail} now={now} onClose={() => setDetailed(null)} onEdit={(consulta) => { setDetailed(null); setManaging({ consulta, action: 'edit' }) }} onDelete={(consulta) => { setDetailed(null); setManaging({ consulta, action: 'delete' }) }} onChangeLocation={(consulta) => { setDetailed(null); setEditingLocation(consulta) }} onReminder={(consulta) => { setDetailed(null); setReminderFor(consulta) }} onStart={(consulta) => { setDetailed(null); void handleStart(consulta) }} startDisabled={!loaded || failed || sessions.length > 0 || startingId !== null} starting={startingId === detail.id} />}
+      <ReminderDialog key={reminderFor?.id ?? "closed"} consulta={resolveSelection(reminderFor)} onClose={() => setReminderFor(null)} onUpdated={() => { setReloadKey((key) => key + 1); void refreshSessions() }} />
       {editingLocation && <ChangeLocationDialog key={editingLocation.id} consulta={editingLocation} onClose={() => setEditingLocation(null)} onSaved={(id, local) => {
         setItems((current) => current.map((c) => c.id === id ? { ...c, local } : c))
         setCreated((current) => current?.id === id ? { ...current, local } : current)

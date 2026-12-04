@@ -6,6 +6,7 @@ import { backendRoutes } from './backend.handlers'
 import { consultaRoutes } from './consulta.handlers'
 import { financeiroRoutes } from './financeiro.handlers'
 import { patientRoutes } from './patients.handlers'
+import { dashboardRoutes } from './dashboard.handlers'
 
 export { MockHttpError }
 export type { MockRequest }
@@ -173,7 +174,8 @@ const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
   ...backendRoutes({ register, login, forgotPassword, resetPassword }),
   ...patientRoutes,
   ...consultaRoutes,
-  ...financeiroRoutes
+  ...financeiroRoutes,
+  ...dashboardRoutes
 ]
 
 export function handleMockRequest(req: MockRequest): MockResult {

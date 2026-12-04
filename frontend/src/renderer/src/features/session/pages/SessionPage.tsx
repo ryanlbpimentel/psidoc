@@ -6,6 +6,7 @@ import { DURACAO_PADRAO_MIN, durationMin, expectedEnd, EXTENSAO_MIN, fmtTime, fm
 import type { Sessao } from '@/features/agenda/types'
 import type { FinalizarSessaoInput } from '@/features/financeiro/types'
 import { StateCard } from '@/shared/components/StateCard'
+import { PageHeader } from '@/shared/components/PageHeader'
 import { Button, buttonVariants } from '@/shared/components/ui/Button'
 import { Notice } from '@/shared/components/ui/Notice'
 import { useNow } from '@/shared/hooks/useNow'
@@ -117,14 +118,8 @@ export function SessionPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1000px]">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-title font-semibold text-ink">Sessão</h1>
-          <p className="mt-0.5 text-body text-muted">Acompanhe o tempo da consulta em andamento.</p>
-        </div>
-        <AgendaLink />
-      </div>
+    <div className="@container/page w-full">
+      <PageHeader title="Sessão" description="Acompanhe o tempo da consulta em andamento." actions={<AgendaLink />} />
       <div className="mt-6">{body}</div>
       <ExtendDialog session={confirming ? session : null} onCancel={() => setConfirming(false)} onConfirm={handleConfirm} />
       <FinishDialog session={finishing ? session : null} onClose={() => setFinishing(false)} onConfirm={handleFinish} />
@@ -183,7 +178,7 @@ function ActiveSession({ session, all, now, extendError, onSelect, onExtend, onF
           <h2 className="truncate text-lead font-bold text-ink">{session.paciente.nome}</h2>
           <p className="text-caption text-muted">{fmtWeekdayDate(session.inicio)} · {session.local}</p>
         </div>
-        <span className="rounded-full bg-emerald-50 px-3 py-1 text-caption font-medium text-emerald-700">{paused ? 'Pausada' : 'Em andamento'}</span>
+        <span className="w-32 shrink-0 rounded-full bg-emerald-50 px-3 py-1 text-center text-caption font-medium whitespace-nowrap text-emerald-700">{paused ? 'Pausada' : 'Em andamento'}</span>
       </section>
 
       {paused ? (
@@ -213,13 +208,13 @@ function ActiveSession({ session, all, now, extendError, onSelect, onExtend, onF
         </Notice>
       )}
 
-      <div className="grid gap-5 md:grid-cols-[1fr_300px]">
+      <div className="grid items-start gap-5 @min-[700px]/page:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
         <section className="flex flex-col items-center rounded-2xl border border-line bg-surface p-6">
-          <p className="text-caption text-muted">Horário atual: {fmtTime(now)}</p>
+          <p className="text-caption text-muted tabular-nums">Horário atual: {fmtTime(now)}</p>
           <div className="mt-4">
             <CountdownRing remainingMs={remaining} totalMs={session.duracao_ativa_ms} alert={alert} />
           </div>
-          <p className="mt-6 text-lead font-bold text-ink">{fmtTime(session.inicio)} — {fmtTime(session.fim)}</p>
+          <p className="mt-6 text-lead font-bold whitespace-nowrap text-ink tabular-nums">{fmtTime(session.inicio)} — {fmtTime(session.fim)}</p>
           <p className="mt-1 text-caption text-muted">
             {extended ? `${duration} minutos no total · ${added} minutos acrescentados` : `${duration} minutos previstos para esta consulta`}
           </p>
@@ -242,9 +237,9 @@ function ActiveSession({ session, all, now, extendError, onSelect, onExtend, onF
               ['Duração inicial', `${DURACAO_PADRAO_MIN} minutos`],
               ['Duração total', `${duration} minutos`]
             ].map(([label, value]) => (
-              <div key={label} className="flex justify-between">
+              <div key={label} className="grid grid-cols-[minmax(0,1fr)_104px] items-center gap-3">
                 <dt className="text-muted">{label}</dt>
-                <dd className="font-bold text-ink">{value}</dd>
+                <dd className="text-right font-bold whitespace-nowrap text-ink tabular-nums">{value}</dd>
               </div>
             ))}
           </dl>

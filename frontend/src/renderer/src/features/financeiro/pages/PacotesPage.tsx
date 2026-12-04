@@ -58,12 +58,12 @@ export function PacotesPage() {
   const onAssigned = (paciente: PatientOption, pacote: PacotePaciente) => setAssigned({ paciente, pacote })
 
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div className="@container/page w-full">
       <FinanceiroHeader
         title="Pacotes de sessões"
         subtitle="Consulte o nome, a quantidade de sessões e o valor dos pacotes cadastrados."
         action={
-          <div className="flex gap-2.5">
+          <div className="flex flex-wrap gap-2.5">
             <Link to="/financeiro/pacotes/parcelas" className={buttonVariants({ variant: 'outline' })}>
               <ListChecks className="size-4" aria-hidden /> Acompanhar parcelas
             </Link>
@@ -120,7 +120,7 @@ export function PacotesPage() {
         )}
 
         {status !== 'error' && items.length > 0 && (
-          <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+          <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
             <table className="w-full text-left">
               <thead className="bg-brand-100/60 text-caption text-muted">
                 <tr>

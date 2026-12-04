@@ -27,7 +27,7 @@ export function ReminderDialog({ consulta, onClose, onUpdated }: ReminderDialogP
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
-    if (!consulta) return
+    if (!consulta || consulta.status_sessao !== 'AGENDADA') return
     let cancelled = false
     patientsService.get(consulta.id_paciente).then((patient) => {
       if (!cancelled) setContact({ id: consulta.id, phone: patient.telefone ?? null })
@@ -37,11 +37,12 @@ export function ReminderDialog({ consulta, onClose, onUpdated }: ReminderDialogP
     return () => { cancelled = true }
   }, [consulta])
 
-  if (!consulta) return null
+  if (!consulta || consulta.status_sessao !== 'AGENDADA') return null
   const message = buildReminderMessage(consulta, user?.name ?? '')
   const noPhone = contact?.id === consulta.id && !contact.phone
   const close = (): void => { if (!sending) onClose() }
   const send = async (): Promise<void> => {
+    if (consulta.status_sessao !== 'AGENDADA' || sending) return
     setSending(true)
     setError(null)
     try {

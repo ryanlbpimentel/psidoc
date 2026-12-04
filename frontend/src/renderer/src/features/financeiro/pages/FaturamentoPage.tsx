@@ -37,10 +37,10 @@ export function FaturamentoPage() {
   const total = status === 'ready' && data ? formatBRL(data.total) : '—'
 
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div className="@container/page w-full">
       <FinanceiroHeader title="Faturamento mensal" subtitle="Consulte os pagamentos recebidos no período selecionado." />
 
-      <section aria-label="Mês de recebimento" className="mt-5 grid overflow-hidden rounded-2xl border border-line bg-surface md:grid-cols-[1.6fr_1fr]">
+      <section aria-label="Mês de recebimento" className="mt-5 grid overflow-hidden rounded-2xl border border-line bg-surface @min-[640px]/page:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
         <div className="p-5">
           <label htmlFor="mes" className="block text-body font-medium text-ink">Mês de recebimento</label>
           <div className="relative mt-1.5 max-w-[260px]">
@@ -87,7 +87,7 @@ export function FaturamentoPage() {
 
         {status !== 'error' && data && data.recebimentos.length > 0 && (
           <div className={status === 'loading' ? 'opacity-60 transition-opacity' : undefined}>
-            <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+            <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
               <table className="w-full text-left">
                 <thead className="bg-brand-100/60 text-caption text-muted">
                   <tr>

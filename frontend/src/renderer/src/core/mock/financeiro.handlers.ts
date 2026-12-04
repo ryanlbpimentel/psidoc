@@ -135,7 +135,9 @@ function faturamento(req: MockRequest): MockResult {
       if (!c || c.id_pacote_paciente) return []
       return (p.parcelas ?? []).filter((parcela) => parcela.status === 'PAGA' && parcela.pago_em && new Date(parcela.pago_em).getTime() >= from && new Date(parcela.pago_em).getTime() < to).map((parcela) => ({ id: `sessao-parcela-${parcela.id}`, tipo: 'SESSAO' as const, pago_em: parcela.pago_em as string, valor: parcela.valor, paciente: { nome: pacientes.find((x) => x.id === c.id_paciente)?.nome ?? '—' } }))
     })
-  const parcelas = readPacotesPaciente().flatMap((a) => a.parcelas
+  const parcelas = readPacotesPaciente()
+    .filter((a) => a.id_psicologo ? a.id_psicologo === '*' || a.id_psicologo === me : consultas.some((c) => c.id_pacote_paciente === String(a.id_pacote_paciente)))
+    .flatMap((a) => a.parcelas
     .filter((p) => p.status === 'PAGA' && p.pago_em && new Date(p.pago_em).getTime() >= from && new Date(p.pago_em).getTime() < to)
     .map((p) => ({ id: `parcela-${p.id_parcela ?? `${a.id_pacote_paciente}-${p.numero}`}`, tipo: 'PARCELA_PACOTE' as const, pago_em: p.pago_em as string, valor: p.valor, paciente: { nome: pacientes.find((x) => x.id === a.id_paciente)?.nome ?? '—' } })))
   const recebimentos = [...sessoes, ...parcelas].sort((a, b) => a.pago_em.localeCompare(b.pago_em))

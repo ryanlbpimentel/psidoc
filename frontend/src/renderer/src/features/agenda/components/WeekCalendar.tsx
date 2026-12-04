@@ -68,13 +68,13 @@ export function WeekCalendar({
             {Array.from({ length: 24 }, (_, hour) => (
               <div
                 key={hour}
-                className="absolute right-2 text-[11px] text-muted"
+                className="absolute right-2 text-[11px] text-muted tabular-nums"
                 style={{ top: hour * HOUR_HEIGHT + 3 }}
               >
                 {String(hour).padStart(2, '0')}:00
               </div>
             ))}
-            <span className="absolute right-2 bottom-0 text-[11px] text-muted">24:00</span>
+            <span className="absolute right-2 bottom-0 text-[11px] text-muted tabular-nums">24:00</span>
           </div>
           {columns.map(({ day, segments }) => (
             <div
@@ -121,7 +121,7 @@ export function WeekCalendar({
                   <p className="truncate text-caption font-bold">
                     {segment.consulta.paciente.nome}
                   </p>
-                  <p className="truncate text-[11px]">
+                  <p className="truncate text-[11px] tabular-nums">
                     {segment.continuesBefore ? 'Continuação · ' : ''}
                     {fmtTime(segment.consulta.inicio_agendado)}–
                     {fmtTime(segment.consulta.fim_agendado)}

@@ -59,10 +59,14 @@ export class LembreteService {
                 if (automatico) return null
                 throw new NotFoundException('Consulta não encontrada.')
             }
+            if (consulta.status_sessao !== 'AGENDADA') {
+                if (automatico) return null
+                throw new BadRequestException('Somente sessões agendadas podem receber lembretes.')
+            }
             const agora = new Date()
             if (automatico) {
                 const restante = consulta.inicio.getTime() - agora.getTime()
-                if (consulta.status_sessao !== 'AGENDADA' || consulta.status_lembrete !== 'PENDENTE' || consulta.lembrete_tentado_em || restante <= 0 || restante > ANTECEDENCIA_MS) return null
+                if (consulta.status_lembrete !== 'PENDENTE' || consulta.lembrete_tentado_em || restante <= 0 || restante > ANTECEDENCIA_MS) return null
             } else if (consulta.status_lembrete === 'ENVIANDO' && consulta.lembrete_tentado_em && agora.getTime() - consulta.lembrete_tentado_em.getTime() < ENVIO_INTERROMPIDO_MS) {
                 throw new ConflictException('Já existe um envio de lembrete em andamento. Aguarde antes de reenviar.')
             }

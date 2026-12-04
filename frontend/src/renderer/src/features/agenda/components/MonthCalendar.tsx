@@ -81,7 +81,7 @@ export function MonthCalendar({
                       type="button"
                       onClick={() => onSelect(consulta)}
                       className={cn(
-                        'block w-full cursor-pointer truncate rounded px-1.5 py-1 text-left text-[11px] hover:brightness-95',
+                        'grid w-full cursor-pointer grid-cols-[40px_minmax(0,1fr)] items-center gap-1 rounded px-1.5 py-1 text-left text-[11px] hover:brightness-95',
                         consulta.status_sessao === 'FINALIZADA'
                           ? 'bg-slate-100 text-slate-600'
                           : consulta.status_sessao === 'EM_ANDAMENTO'
@@ -93,10 +93,10 @@ export function MonthCalendar({
                       title={`${consulta.paciente.nome} · ${fmtTime(consulta.inicio_agendado)}–${fmtTime(consulta.fim_agendado)}`}
                       aria-label={`Ver sessão de ${consulta.paciente.nome} em ${fmtYmdBr(day)} às ${fmtTime(consulta.inicio_agendado)}`}
                     >
-                      <span className="font-semibold">
+                      <span className="text-center font-semibold whitespace-nowrap tabular-nums">
                         {continuesBefore ? '↪' : fmtTime(consulta.inicio_agendado)}
-                      </span>{' '}
-                      {consulta.paciente.nome}
+                      </span>
+                      <span className="min-w-0 truncate">{consulta.paciente.nome}</span>
                     </button>
                   </li>
                 ))}

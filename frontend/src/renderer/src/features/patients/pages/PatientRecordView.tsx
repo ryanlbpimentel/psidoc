@@ -28,7 +28,7 @@ export function PatientRecordView() {
 
       <SectionCard title="Dados pessoais">
         <div className="mb-4 flex justify-end"><Link to={`/pacientes/${patient.id}/financeiro`} className="text-body font-semibold text-brand-700 hover:underline">Ver financeiro e histórico de pagamentos →</Link></div>
-        <div className="grid gap-x-6 gap-y-4 sm:grid-cols-3">
+        <div className="grid gap-x-6 gap-y-4 @min-[520px]/page:grid-cols-2 @min-[800px]/page:grid-cols-3">
           <ReadField label="Nome completo" value={patient.nome} />
           <ReadField label="Data de nascimento" value={isoToBr(patient.data_nascimento)} />
           <ReadField label="CPF" value={patient.cpf ? maskCpf(patient.cpf) : null} />
@@ -43,7 +43,7 @@ export function PatientRecordView() {
 
       <SectionCard title="Endereço">
         {address ? (
-          <div className="grid gap-x-6 gap-y-4 sm:grid-cols-3">
+          <div className="grid gap-x-6 gap-y-4 @min-[520px]/page:grid-cols-2 @min-[800px]/page:grid-cols-3">
             <ReadField label="Logradouro" value={address.logradouro} />
             <ReadField label="Número" value={address.numero} />
             <ReadField label="Complemento" value={address.complemento} />
@@ -63,7 +63,7 @@ export function PatientRecordView() {
         ) : (
           <ul className="space-y-2.5">
             {guardians.map((g, i) => (
-              <li key={g.id} className="grid gap-x-6 gap-y-3 rounded-xl border border-line bg-slate-50/60 px-4 py-3.5 sm:grid-cols-4">
+              <li key={g.id} className="grid gap-x-6 gap-y-3 rounded-xl border border-line bg-slate-50/60 px-4 py-3.5 @min-[520px]/page:grid-cols-2 @min-[960px]/page:grid-cols-3">
                 <ReadField label={`Responsável ${i + 1}`} value={g.nome} />
                 <ReadField label="Parentesco" value={kinshipLabel(g.parentesco)} />
                 <ReadField label="Telefone" value={maskPhone(g.telefone)} />

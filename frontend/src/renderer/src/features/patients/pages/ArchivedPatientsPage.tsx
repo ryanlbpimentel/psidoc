@@ -6,6 +6,7 @@ import { useBreadcrumbs } from '@/layout/breadcrumbContext'
 import { Pager } from '@/shared/components/Pager'
 import { buttonVariants } from '@/shared/components/ui/Button'
 import { Notice } from '@/shared/components/ui/Notice'
+import { PageHeader } from '@/shared/components/PageHeader'
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue'
 import { cn } from '@/shared/lib/cn'
 import { isoToBr } from '@/shared/lib/date'
@@ -45,16 +46,16 @@ export function ArchivedPatientsPage() {
   const chip = 'rounded-xl px-4 py-2 text-body font-semibold transition'
 
   return (
-    <div className="mx-auto max-w-[1080px]">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-title font-semibold">Pacientes arquivados</h1>
-          <p className="mt-0.5 text-body text-muted">Cadastros e históricos preservados, disponíveis para consulta.</p>
-        </div>
-        <Link to="/pacientes" className={buttonVariants({ variant: 'outline' })}>
-          <ArrowLeft className="size-4" aria-hidden /> Voltar aos ativos
-        </Link>
-      </div>
+    <div className="@container/page w-full">
+      <PageHeader
+        title="Pacientes arquivados"
+        description="Cadastros e históricos preservados, disponíveis para consulta."
+        actions={
+          <Link to="/pacientes" className={buttonVariants({ variant: 'outline' })}>
+            <ArrowLeft className="size-4" aria-hidden /> Voltar aos ativos
+          </Link>
+        }
+      />
 
       {state?.notice && <Notice tone={state.notice.tone} className="mt-5">{state.notice.message}</Notice>}
       {error && <Notice tone="error" className="mt-4">{error}</Notice>}
@@ -85,7 +86,7 @@ export function ArchivedPatientsPage() {
         </span>
       </div>
 
-      <div className="mt-4 overflow-hidden rounded-2xl border border-line bg-white">
+      <div className="mt-4 overflow-x-auto rounded-2xl border border-line bg-white">
         <table className={cn('w-full border-collapse', loading && 'opacity-60 transition-opacity')}>
           <thead>
             <tr className="bg-brand-100/50">

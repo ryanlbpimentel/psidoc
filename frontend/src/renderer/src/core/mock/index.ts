@@ -21,7 +21,8 @@ const GROUPS = [
   { name: 'manager', prefix: '/gestor', probe: { method: 'GET', url: '/gestor/psicologo' } },
   { name: 'patients', prefix: '/paciente', probe: { method: 'GET', url: '/paciente' } },
   { name: 'consultas', prefix: '/consulta', probe: { method: 'GET', url: '/consulta' } },
-  { name: 'financeiro', prefix: '/financeiro', probe: { method: 'GET', url: '/financeiro/pacotes' } }
+  { name: 'financeiro', prefix: '/financeiro', probe: { method: 'GET', url: '/financeiro/pacotes' } },
+  { name: 'dashboard', prefix: '/dashboard', probe: { method: 'GET', url: '/dashboard/resumo' } }
 ] as const
 
 const PROBE_TIMEOUT_MS = 1500

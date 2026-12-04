@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Clock, Funnel, RotateCw, Search, Users } from 'lucide-react'
 import { getErrorMessage } from '@/core/http/errors'
 import { Notice } from '@/shared/components/ui/Notice'
+import { PageHeader } from '@/shared/components/PageHeader'
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue'
 import { cn } from '@/shared/lib/cn'
 import { initials } from '@/shared/lib/format'
@@ -70,18 +71,17 @@ export function ManagerPsychologistsPage() {
   const activePct = summary && summary.registered ? Math.round((summary.active / summary.registered) * 100) : 0
 
   return (
-    <div className="mx-auto max-w-[960px]">
-      <h1 className="text-title font-semibold">Psicólogos</h1>
-      <p className="mt-0.5 text-body text-muted">Gerencie os profissionais e acompanhe o acesso à plataforma.</p>
+    <div className="@container/page w-full">
+      <PageHeader title="Psicólogos" description="Gerencie os profissionais e acompanhe o acesso à plataforma." />
 
-      <div className="mt-5 grid gap-4 md:grid-cols-3">
+      <div className="mt-5 grid gap-4 @min-[640px]/page:grid-cols-3">
         <StatCard label="Profissionais cadastrados" value={summary?.registered} hint="na clínica" icon={Users} tone="bg-brand-100 text-brand-700" />
         <StatCard label="Acessos ativos" value={summary?.active} hint={`${activePct}% do total`} hintClass="text-emerald-600" icon={CircleCheck} tone="bg-emerald-50 text-emerald-600" />
         <StatCard label="Em análise" value={summary?.pending} hint="aguardando aprovação" hintClass="text-orange-600" icon={Clock} tone="bg-amber-50 text-orange-600" />
       </div>
 
-      <div className="mt-4 flex gap-3">
-        <label className="relative flex-1">
+      <div className="mt-4 flex flex-wrap gap-3">
+        <label className="relative min-w-64 flex-1">
           <span className="sr-only">Buscar profissional</span>
           <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
           <input
@@ -128,7 +128,7 @@ export function ManagerPsychologistsPage() {
       {feedback && <Notice tone="success" className="mt-4">{feedback}</Notice>}
       {error && <Notice tone="error" className="mt-4">{error}</Notice>}
 
-      <div className="mt-4 rounded-2xl border border-line bg-white">
+      <div className="mt-4 overflow-x-auto rounded-2xl border border-line bg-white">
         <table className={cn('w-full border-collapse', loading && 'opacity-60 transition-opacity')}>
           <thead>
             <tr className="bg-slate-50">

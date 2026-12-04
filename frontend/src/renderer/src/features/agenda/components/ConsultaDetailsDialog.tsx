@@ -52,9 +52,7 @@ export function ConsultaDetailsDialog({
     <Modal open onClose={onClose} labelledBy="consulta-details-title" className="max-w-[540px]">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-caption text-muted">
-            Sessão #{consulta.id} · {SESSION_STATUS_LABEL[consulta.status_sessao]}
-          </p>
+          <p className="text-caption text-muted">{SESSION_STATUS_LABEL[consulta.status_sessao]}</p>
           <h2 id="consulta-details-title" className="mt-1 text-lead font-bold text-ink">
             {consulta.paciente.nome}
           </h2>
@@ -98,7 +96,11 @@ export function ConsultaDetailsDialog({
         <div>
           <dt className="text-caption text-muted">Lembrete</dt>
           <dd className="mt-1 text-ink">
-            {reminderProblem ? 'Lembrete sem confirmação ou com falha' : reminderLabel}
+            {!canChange && consulta.status_lembrete !== 'ENVIADO'
+              ? 'Envio indisponível após o início da sessão'
+              : reminderProblem
+                ? 'Lembrete sem confirmação ou com falha'
+                : reminderLabel}
           </dd>
         </div>
         {consulta.iniciada_em && (
@@ -140,7 +142,7 @@ export function ConsultaDetailsDialog({
             <MapPin className="size-4" aria-hidden /> Alterar local
           </Button>
         )}
-        {reminderProblem && (
+        {canChange && reminderProblem && (
           <Button variant="outline" size="sm" onClick={() => onReminder(consulta)}>
             <MessageCircle className="size-4" aria-hidden /> Reenviar ou copiar
           </Button>
@@ -152,12 +154,14 @@ export function ConsultaDetailsDialog({
         )}
       </div>
       <div className="mt-4 flex flex-wrap justify-end gap-3">
-        <Link
-          to={ongoing ? '/sessao' : `/pacientes/${consulta.id_paciente}`}
-          className="py-2 text-body font-semibold text-brand-700 hover:underline"
-        >
-          {ongoing ? 'Ver sessão em andamento' : 'Ver paciente'}
-        </Link>
+        {ongoing && (
+          <Link
+            to="/sessao"
+            className="py-2 text-body font-semibold text-brand-700 hover:underline"
+          >
+            Ver sessão em andamento
+          </Link>
+        )}
         <Button variant="outline" size="sm" onClick={onClose}>
           Fechar
         </Button>

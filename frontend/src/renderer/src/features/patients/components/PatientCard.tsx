@@ -18,8 +18,8 @@ export function PatientCard({ patient }: { patient: Patient }) {
         <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-lead font-semibold text-brand-700">
           {patient.nome[0]?.toUpperCase()}
         </span>
-        <div className="min-w-0">
-          <h2 className="truncate text-lead font-semibold text-ink">{patient.nome}</h2>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-lead font-semibold text-ink" title={patient.nome}>{patient.nome}</h2>
           <p className="text-caption font-medium text-emerald-700">Paciente ativo</p>
         </div>
       </div>
@@ -28,15 +28,15 @@ export function PatientCard({ patient }: { patient: Patient }) {
       {(patient.proxima_sessao !== undefined || patient.financeiro) && (
         <dl className="mt-4 space-y-2.5 border-t border-line pt-4 text-caption">
           {patient.proxima_sessao !== undefined && (
-            <div className="flex items-center justify-between gap-2">
+            <div className="grid grid-cols-[minmax(0,1fr)_128px] items-center gap-2">
               <dt className="text-muted">Próxima sessão</dt>
-              <dd className="font-semibold text-ink">{patient.proxima_sessao ? formatSession(patient.proxima_sessao) : 'Sem agendamento'}</dd>
+              <dd className="text-right font-semibold whitespace-nowrap text-ink tabular-nums">{patient.proxima_sessao ? formatSession(patient.proxima_sessao) : 'Sem agendamento'}</dd>
             </div>
           )}
           {patient.financeiro && (
-            <div className="flex items-center justify-between gap-2">
+            <div className="grid grid-cols-[minmax(0,1fr)_128px] items-center gap-2">
               <dt className="text-muted">Financeiro</dt>
-              <dd>
+              <dd className="text-right">
                 <span className={cn('rounded-full px-2.5 py-0.5 text-[11px] font-semibold', FINANCE_STYLE[patient.financeiro])}>
                   {FINANCE_LABEL[patient.financeiro]}
                 </span>

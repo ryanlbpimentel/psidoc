@@ -92,10 +92,11 @@ function listPatients(req: MockRequest): MockResult {
 }
 
 function createPatient(req: MockRequest): MockResult {
-  requireRole(req, 'PSICOLOGO')
+  const me = String(requireRole(req, 'PSICOLOGO').sub)
   validatePatient(req.body ?? {}, false)
   const all = readPatients()
   const created: DbPatient = {
+    id_psicologo: me,
     id: crypto.randomUUID(),
     nome: String(req.body.nome).trim(),
     data_nascimento: req.body.data_nascimento,
