@@ -5,6 +5,7 @@ import { AlterarValorPacoteDto } from './dto/alterar-valor-pacote.dto'
 import { RegistrarPagamentoDto } from './dto/registrar-pagamento.dto'
 import { AtribuirPacoteDto } from './dto/atribuir-pacote.dto'
 import { RegistrarParcelaDto } from './dto/registrar-parcela.dto'
+import { estadoPagamento } from './estados/estado-pagamento'
 
 @Injectable()
 export class FinanceiroService {
@@ -40,12 +41,13 @@ export class FinanceiroService {
         })
         if (!consulta) throw new NotFoundException('Consulta não encontrada.')
         if (consulta.id_pacote_paciente !== null) throw new ConflictException('Esta consulta é coberta por um pacote. Registre o recebimento nas parcelas do pacote.')
+        const estado = estadoPagamento(dto.status_pagamento)
         const [consultaAtualizada, pagamento] = await this.prisma.$transaction([
             this.prisma.consulta.update({ where: { id_consulta: idConsulta }, data: { valor_cobrado: dto.valor_cobrado ?? consulta.valor_cobrado } }),
             this.prisma.pagamento.upsert({
                 where: { id_consulta: idConsulta },
-                create: { id_consulta: idConsulta, status_pagamento: dto.status_pagamento, forma_pagamento: dto.forma_pagamento, quantidade_parcelas: dto.quantidade_parcelas, data_pagamento: dto.status_pagamento === 'PAGA' ? new Date() : null },
-                update: { status_pagamento: dto.status_pagamento, forma_pagamento: dto.forma_pagamento, quantidade_parcelas: dto.quantidade_parcelas, data_pagamento: dto.status_pagamento === 'PAGA' ? (consulta.pagamento?.data_pagamento ?? new Date()) : null },
+                create: { id_consulta: idConsulta, status_pagamento: dto.status_pagamento, forma_pagamento: dto.forma_pagamento, quantidade_parcelas: dto.quantidade_parcelas, data_pagamento: estado.dataPagamento(null) },
+                update: { status_pagamento: dto.status_pagamento, forma_pagamento: dto.forma_pagamento, quantidade_parcelas: dto.quantidade_parcelas, data_pagamento: estado.dataPagamento(consulta.pagamento?.data_pagamento ?? null) },
             }),
         ])
         return { id_consulta: consulta.id_consulta, inicio: consulta.inicio, fim: consulta.fim, local: consulta.local, valor: Number(consultaAtualizada.valor_cobrado), status_pagamento: pagamento.status_pagamento, pago_em: pagamento.data_pagamento, forma_pagamento: pagamento.forma_pagamento, quantidade_parcelas: pagamento.quantidade_parcelas, coberta_por_pacote: false }
@@ -56,15 +58,13 @@ export class FinanceiroService {
             where: { id_parcela: idParcela, pacote_paciente: { paciente: { id_psicologo: idPsicologo } } },
         })
         if (!parcela) throw new NotFoundException('Parcela não encontrada.')
-        if (dto.status_pagamento === 'PAGA' && !dto.forma_pagamento && !parcela.forma_pagamento) {
-            throw new BadRequestException('Informe a forma de pagamento.')
-        }
+        const estado = estadoPagamento(dto.status_pagamento)
         const atualizada = await this.prisma.parcela.update({
             where: { id_parcela: idParcela },
             data: {
-                status: dto.status_pagamento,
-                forma_pagamento: dto.status_pagamento === 'PAGA' ? (dto.forma_pagamento ?? parcela.forma_pagamento) : null,
-                pago_em: dto.status_pagamento === 'PAGA' ? (parcela.pago_em ?? new Date()) : null,
+                status: estado.status,
+                forma_pagamento: estado.formaPagamento(dto.forma_pagamento, parcela.forma_pagamento),
+                pago_em: estado.dataPagamento(parcela.pago_em),
             },
         })
         return { id_parcela: atualizada.id_parcela, status_pagamento: atualizada.status, forma_pagamento: atualizada.forma_pagamento, pago_em: atualizada.pago_em, valor: Number(atualizada.valor) }
