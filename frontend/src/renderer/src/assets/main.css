@@ -1,0 +1,37 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand-900: #053a85;
+  --color-brand-700: #0a5ca8;
+  --color-brand-600: #0d6ec4;
+  --color-brand-100: #e4eefa;
+  --color-cyan-brand: #00b6d6;
+  --color-mint: #5eead4;
+  --color-ink: #0f1f3d;
+  --color-muted: #6a7890;
+  --color-line: #e2e8f0;
+  --color-surface: #fdfcff;
+  --color-page: #f4f6f9;
+  --color-danger: #b4232f;
+
+  --text-caption: 11px;
+  --text-body: 13px;
+  --text-lead: 15px;
+  --text-title: 25px;
+  --text-display: 40px;
+}
+
+@layer base {
+  *, ::before, ::after { border-color: var(--color-line); }
+  html, body, #root { height: 100%; }
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    color: var(--color-ink);
+    background: var(--color-surface);
+  }
+}
